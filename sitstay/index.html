@@ -183,6 +183,15 @@ body.dim .dimclock small{display:block;font-size:.72rem;color:#2c4a1f;margin-top
 body.dim .dimclock #dimAct{color:#3E6B2B;margin-top:10px}
 body.dim .shell{transition:transform 2s ease}
 body.dim .shell::after{content:"Tap to wake";display:block;text-align:center;font-family:var(--font-display);font-size:.7rem;color:#22381a;margin-top:2px}
+/* Pocket lock: Bort stays on the dim screen, every touch is ignored except a deliberate slide */
+.pocket{position:fixed;inset:0;z-index:9999;background:transparent;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pocket .slide{position:absolute;left:50%;bottom:calc(40px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(300px,80vw);height:56px;border-radius:999px;border:1.5px solid #1b2c14;background:#050805;opacity:.45;transition:opacity .4s}
+.pocket.hint .slide,.pocket.drag .slide{opacity:1}
+.pocket .slide span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:40px;font-family:var(--font-display);font-size:.7rem;color:#3E6B2B;letter-spacing:.04em;pointer-events:none}
+.pocket .knob{position:absolute;left:4px;top:4px;width:46px;height:46px;border-radius:50%;background:#1f3517;display:flex;align-items:center;justify-content:center;color:#7fb069;font-size:1.1rem}
+.pocket .knob.back{transition:transform .25s ease}
+body.pocketed .shell::after{content:"Pocket lock on"}
+body.pocketed .dimclock{bottom:auto}
 @media (prefers-reduced-motion: no-preference){ .act,.btn{transition:background .15s,border-color .15s,color .15s} .act .fill{transition:width .4s} }
 </style>
 </head>
@@ -192,7 +201,7 @@ body.dim .shell::after{content:"Tap to wake";display:block;text-align:center;fon
 <div class="app">
   <header>
     <div><h1>SitStay</h1><div class="date" id="today"></div></div>
-    <div class="top"><button class="link" id="openMenu" aria-haspopup="dialog">Menu</button></div>
+    <div class="top"><button class="link" id="pocketBtn" hidden>Pocket lock</button> <button class="link" id="openMenu" aria-haspopup="dialog">Menu</button></div>
   </header>
 
   <div class="shell">
@@ -226,6 +235,9 @@ body.dim .shell::after{content:"Tap to wake";display:block;text-align:center;fon
   </div>
 </div>
 
+<div class="pocket" id="pocket" hidden role="dialog" aria-label="Pocket lock. Slide to unlock.">
+  <div class="slide" id="pocketSlide"><span>Slide to unlock</span><div class="knob" id="pocketKnob">🔒</div></div>
+</div>
 <div class="dimclock" id="dimClock" aria-live="off"><b id="dimStretch">0:00</b><small id="dimToday">this stretch · 0m today</small><small id="dimAct"></small></div>
 
 <div class="sheet" id="summary" hidden>
@@ -1153,7 +1165,7 @@ const cv = $('#scene'), ctx = cv.getContext('2d');
 const ghost = document.createElement('canvas');
 let W = 0, H = 0, DPR = 1, P = 6, LW = 56, LH = 60, GY = 46, OX = 0, OY = 0, buf = new Uint8Array(LW*LH);
 const C = {};
-let dimmed = false, lastTouch = Date.now(), swallowClick = false;
+let dimmed = false, lastTouch = Date.now(), swallowClick = false, pocketed = false, pocketHintT = 0;
 const DIM_AFTER = 60000;
 function readColors(){
   const cs = getComputedStyle(document.documentElement);
@@ -1178,7 +1190,7 @@ function updateDimClock(){
   $('#dimStretch').textContent = fmtClock(d.streakMs);
   $('#dimToday').textContent = 'this stretch · ' + fmt(d.focusMs) + ' today';
   const a = currentAct(), left = GOAL - (d.actMs[a] || 0);
-  $('#dimAct').textContent = d.done[a] ? ACTS[a].name + ' done ✓ · tap to pick the next one' : ACTS[a].name + ' done in ' + Math.max(1, Math.ceil(left/MIN)) + ' min';
+  $('#dimAct').textContent = d.done[a] ? ACTS[a].name + (pocketed ? ' done ✓ · still counting' : ' done ✓ · tap to pick the next one') : ACTS[a].name + ' done in ' + Math.max(1, Math.ceil(left/MIN)) + ' min';
   // 2. burn-in protection: nudge the whole screen a few pixels every 90 seconds
   if(Date.now() - lastShift >= 90000){ lastShift = Date.now(); const r = () => Math.round(Math.random()*12 - 6); const t = 'translate('+r()+'px,'+r()+'px)'; $('.shell').style.transform = t; $('#dimClock').style.transform = t; }
 }
@@ -1187,6 +1199,7 @@ function anySheetOpen(){ return [...document.querySelectorAll('.sheet')].some(x 
 document.addEventListener('pointerdown', e => {
   lastTouch = Date.now();
   if(store.mode === 'playing') requestWake();
+  if(pocketed) return; // pocket lock handles its own touches
   if(dimmed){ setDim(false); swallowClick = true; e.preventDefault(); e.stopPropagation(); }
 }, {capture:true});
 document.addEventListener('click', e => { if(swallowClick){ swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, {capture:true});
@@ -2065,7 +2078,8 @@ function frame(){
   A.cloud += fdt*0.0015;
   if(store.mode === 'playing' && !paused){ A.t += fdt; advance(fdt); }
   if(A.game && store.mode !== 'playing'){ A.t += fdt; gameStep(now, fdt); }
-  if(store.mode === 'playing' && !dimmed && !anySheetOpen() && now - lastTouch > DIM_AFTER && document.visibilityState === 'visible') setDim(true);
+  if(store.mode === 'playing' && !dimmed && !anySheetOpen() && (now - lastTouch > DIM_AFTER || (pocketed && now >= A.partyUntil)) && document.visibilityState === 'visible') setDim(true);
+  if(pocketed && store.mode !== 'playing') pocketOff();
   if(store.mode !== 'playing' && dimmed) setDim(false);
   if(dimmed && now - lastClock >= 1000) updateDimClock();
   if(W > 0 && (dirty || now - lastDraw >= (dimmed ? 250 : 110))){
@@ -2131,6 +2145,7 @@ function render(){
   else if(playing && !store.pet.dead) st = A.play === 'trick' ? (A.caption ? PUP+': '+A.caption : PUP+' is getting ready...') : A.playMsg;
   if(store.pet.dead) st = store.pet.cause === 'ran' ? PUP+' ran away. Adopt a new puppy.' : PUP+' has died. Visit the emergency vet or lay '+PUP+' to rest.';
   $('#status').textContent = st;
+  $('#pocketBtn').hidden = m !== 'playing' || store.pet.dead;
   const sk = streak();
   $('#brand').textContent = PUP.toUpperCase()+' · AGE '+store.pet.age+(sk ? ' · 🔥 '+sk : '');
   renderPaws();
@@ -2264,6 +2279,44 @@ function renderCloset(){
   }));
 }
 $('#openMenu').addEventListener('click', () => openSheet('#menu'));
+
+/* ---------- pocket lock ---------- */
+// Locks the screen against pocket bumps: stays awake and dim, ignores taps, unlocks only with a full slide.
+function pocketOn(){
+  if(store.mode !== 'playing') return;
+  pocketed = true; document.body.classList.add('pocketed');
+  $('#pocket').hidden = false; requestWake(); setDim(true); updateDimClock();
+}
+function pocketOff(){
+  pocketed = false; document.body.classList.remove('pocketed');
+  $('#pocket').hidden = true; lastTouch = Date.now(); setDim(false);
+}
+$('#pocketBtn').addEventListener('click', pocketOn);
+(function(){
+  const pk = $('#pocket'), slide = $('#pocketSlide'), knob = $('#pocketKnob');
+  let startX = 0, dragging = false, x = 0;
+  const maxX = () => slide.clientWidth - knob.offsetWidth - 8;
+  const hint = () => { pk.classList.add('hint'); clearTimeout(pocketHintT); pocketHintT = setTimeout(() => pk.classList.remove('hint'), 2500); };
+  ['touchstart','touchmove','touchend','gesturestart','contextmenu','click','dblclick'].forEach(t => pk.addEventListener(t, e => { if(e.cancelable) e.preventDefault(); }, {passive:false}));
+  pk.addEventListener('pointerdown', e => {
+    e.preventDefault(); hint();
+    // a slide only starts on the lock knob, with one finger
+    if(e.target !== knob || !e.isPrimary) return;
+    dragging = true; startX = e.clientX; x = 0; knob.classList.remove('back'); pk.classList.add('drag');
+    try{ knob.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  pk.addEventListener('pointermove', e => {
+    if(!dragging) return;
+    x = Math.max(0, Math.min(maxX(), e.clientX - startX)); knob.style.transform = 'translateX('+x+'px)';
+  });
+  const end = () => {
+    if(!dragging) return; dragging = false; pk.classList.remove('drag');
+    const done = x >= maxX() - 4;
+    knob.classList.add('back'); knob.style.transform = '';
+    if(done) pocketOff(); else hint();
+  };
+  ['pointerup','pointercancel'].forEach(t => pk.addEventListener(t, end));
+})();
 $('#menuDone').addEventListener('click', () => closeSheet('#menu'));
 $('#menu').addEventListener('click', e => { if(e.target === e.currentTarget || e.target.closest('.menu .btn')) closeSheet('#menu'); });
 $('#openCloset').addEventListener('click', () => { renderCloset(); openSheet('#closet'); });
