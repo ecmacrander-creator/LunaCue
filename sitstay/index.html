@@ -2293,29 +2293,47 @@ function pocketOff(){
 }
 $('#pocketBtn').addEventListener('click', pocketOn);
 (function(){
+  // iPhone Safari is unreliable with pointer events here, so touch events drive the slide and pointer events cover mouse only.
   const pk = $('#pocket'), slide = $('#pocketSlide'), knob = $('#pocketKnob');
-  let startX = 0, dragging = false, x = 0;
+  let startX = 0, dragging = false, x = 0, tid = null;
   const maxX = () => slide.clientWidth - knob.offsetWidth - 8;
   const hint = () => { pk.classList.add('hint'); clearTimeout(pocketHintT); pocketHintT = setTimeout(() => pk.classList.remove('hint'), 2500); };
-  ['touchstart','touchmove','touchend','gesturestart','contextmenu','click','dblclick'].forEach(t => pk.addEventListener(t, e => { if(e.cancelable) e.preventDefault(); }, {passive:false}));
-  pk.addEventListener('pointerdown', e => {
-    e.preventDefault(); hint();
-    // a slide only starts on the lock knob, with one finger
-    if(e.target !== knob || !e.isPrimary) return;
-    dragging = true; startX = e.clientX; x = 0; knob.classList.remove('back'); pk.classList.add('drag');
-    try{ knob.setPointerCapture(e.pointerId); }catch(err){}
-  });
-  pk.addEventListener('pointermove', e => {
-    if(!dragging) return;
-    x = Math.max(0, Math.min(maxX(), e.clientX - startX)); knob.style.transform = 'translateX('+x+'px)';
-  });
+  // the slide starts on the knob or anywhere in the left third of the track, so a dim-screen thumb doesn't have to be exact
+  const onStart = (cx, cy) => {
+    const r = slide.getBoundingClientRect();
+    return cy >= r.top - 12 && cy <= r.bottom + 12 && cx >= r.left - 12 && cx <= r.left + Math.max(r.width/3, knob.offsetWidth + 20);
+  };
+  const begin = cx => { dragging = true; startX = cx; x = 0; knob.classList.remove('back'); pk.classList.add('drag'); };
+  const move = cx => { if(!dragging) return; x = Math.max(0, Math.min(maxX(), cx - startX)); knob.style.transform = 'translateX('+x+'px)'; };
   const end = () => {
-    if(!dragging) return; dragging = false; pk.classList.remove('drag');
-    const done = x >= maxX() - 4;
+    if(!dragging) return; dragging = false; tid = null; pk.classList.remove('drag');
+    const done = x >= maxX() * 0.85;
     knob.classList.add('back'); knob.style.transform = '';
     if(done) pocketOff(); else hint();
   };
-  ['pointerup','pointercancel'].forEach(t => pk.addEventListener(t, end));
+  pk.addEventListener('touchstart', e => {
+    if(e.cancelable) e.preventDefault(); hint();
+    if(dragging || e.touches.length !== 1) return;
+    const t = e.changedTouches[0];
+    if(onStart(t.clientX, t.clientY)){ tid = t.identifier; begin(t.clientX); }
+  }, {passive:false});
+  pk.addEventListener('touchmove', e => {
+    if(e.cancelable) e.preventDefault();
+    const t = [...e.changedTouches].find(t => t.identifier === tid); if(t) move(t.clientX);
+  }, {passive:false});
+  ['touchend','touchcancel'].forEach(type => pk.addEventListener(type, e => {
+    if(e.cancelable) e.preventDefault();
+    if([...e.changedTouches].some(t => t.identifier === tid)) end();
+  }, {passive:false}));
+  ['gesturestart','contextmenu','click','dblclick'].forEach(t => pk.addEventListener(t, e => { if(e.cancelable) e.preventDefault(); }, {passive:false}));
+  // mouse (desktop testing)
+  pk.addEventListener('pointerdown', e => {
+    if(e.pointerType !== 'mouse') return;
+    e.preventDefault(); hint();
+    if(onStart(e.clientX, e.clientY)){ begin(e.clientX); try{ pk.setPointerCapture(e.pointerId); }catch(err){} }
+  });
+  pk.addEventListener('pointermove', e => { if(e.pointerType === 'mouse') move(e.clientX); });
+  ['pointerup','pointercancel'].forEach(t => pk.addEventListener(t, e => { if(e.pointerType === 'mouse') end(); }));
 })();
 $('#menuDone').addEventListener('click', () => closeSheet('#menu'));
 $('#menu').addEventListener('click', e => { if(e.target === e.currentTarget || e.target.closest('.menu .btn')) closeSheet('#menu'); });
