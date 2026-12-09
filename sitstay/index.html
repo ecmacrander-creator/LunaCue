@@ -436,7 +436,13 @@ const ACTS = {
   park:      {name:'Dog park',        unit:['romp','romps'],     T:6400, draw:drawPark},
   spa:       {name:'Dog spa',         unit:['spa visit','spa visits'], T:9000, draw:drawSpa},
   yoga:      {name:'Dog yoga',        unit:['pose','poses'],     T:4200, draw:drawYoga},
-  swim:      {name:'Swimming',        unit:['lap','laps'],       T:9000, draw:drawSwim}
+  swim:      {name:'Swimming',        unit:['lap','laps'],       T:9000, draw:drawSwim},
+  zoomies:   {name:'Zoomies',         unit:['lap','laps'],       T:3600, draw:drawZoomies},
+  shoe:      {name:'Eat a shoe',      unit:['shoe','shoes'],     T:7500, draw:drawShoe},
+  mud:       {name:'Mud roll',        unit:['roll','rolls'],     T:7000, draw:drawMud},
+  tiktok:    {name:'TikTok dance',    unit:['move','moves'],     T:3600, draw:drawTikTok},
+  squirrel:  {name:'Squirrel watch',  unit:['squirrel','squirrels'], T:6500, draw:drawSquirrel},
+  sprinkler: {name:'Sprinkler',       unit:['splash','splashes'], T:4400, draw:drawSprinkler}
 };
 const YOGA = ['Downward dog','Upward dog',"Child's pose",'Tree pose','Savasana'];
 const TRICKS = ['Sit!','Spin!','High five!','Roll over!','Jump!','Shake!','Play dead!'];
@@ -1865,6 +1871,158 @@ function drawYoga(p, cyc){
   }
   if(holding && (name === 'Savasana' || name === "Child's pose")) for(let i=0;i<2;i++){ const ph = ((A.t*0.0004) + i/2) % 1; spr(SP.z, x + S(14) + Math.round(ph*4), GY - S(18) - Math.round(ph*7)); }
   if(u > 0.85 && u < 0.95) spr(SP.heart, x - 2, GY - S(32));
+}
+/* ---------- newer activities: zoomies, shoe, mud, TikTok, squirrel, sprinkler ---------- */
+SP.shoe = ["..##....","..###...",".#####..","########","#.#.#.##"];
+SP.phone = ["####","#..#","#..#","#..#","#..#","####"];
+SP.squirrel = ["##...","#.###","##.##","..###","..#.#"];
+const speedLines = (x, face, n) => { for(let i=0;i<n;i++){ const yy = GY - S(8) - i*S(7), a = x - face*(S(26) + i*3), b = a - face*S(10); hline(Math.min(a,b), Math.max(a,b), yy); } };
+// mud/dirt flecks on his coat; offsets in pup units so they stay on him at any size
+const flecks = (pose) => { const pts = pose === 'sit' ? [[-3,-14],[1,-9],[-6,-6]] : [[-6,-11],[-1,-12],[4,-10],[-9,-9]];
+  for(const [dx,dy] of pts){ const x = A.bx + S(dx), y = A.bf + S(dy); px(x,y); px(x+1,y); px(x,y+1); } };
+
+/* Zoomies: flat-out sprint across the yard and back, skid into a play bow at each end. One lap = there and back. */
+function drawZoomies(p){
+  backdrop(0);
+  const u = p/ACTS.zoomies.T, going = u < 0.5, leg = going ? u/0.5 : (u-0.5)/0.5, face = going ? 1 : -1;
+  const L = LW*0.3, R = LW*0.7, run = clamp(leg/0.78), x = going ? lerp(L, R, ease(run)) : lerp(R, L, ease(run));
+  if(leg < 0.78){
+    const gallop = Math.floor(A.t/90) % 2;
+    bort(x, GY-1 - gallop, {face, step:gallop === 1, tuck:gallop === 0, wag:Math.sin(A.t*0.08), tongue:true});
+    if(leg > 0.12 && leg < 0.7) speedLines(x, face, 3);
+  } else {
+    bort(x, GY-1, {face, down:true, wag:Math.sin(A.t*0.06)*1.3, tongue:true});
+    for(let i=0;i<4;i++){ const k = (leg - 0.78)/0.22; px(x + face*S(14) + face*i*2, GY - 1 - Math.round(Math.sin(k*Math.PI)*(2 + i))); }   // skid dust
+  }
+}
+
+/* Eat a shoe: spot it, trot over, flop down and chew it to bits, then sit proudly next to the evidence. */
+function drawShoe(p){
+  backdrop(0);
+  const sx = Math.round(LW*0.62), x0 = LW*0.25, xc = sx - S(14);
+  if(p < 1600){
+    spr(SP.shoe, sx, GY-5);
+    const u = p/1600, x = p < 500 ? x0 : lerp(x0, xc, ease((p-500)/1100));
+    bort(x, GY-1, {step:RUN(p >= 500), tongue:true});
+    if(p < 500) spr(SP.ex, x + S(8), GY - S(36));
+    A.caption = p < 500 ? 'Ooh, a shoe' : '';
+  } else if(p < 6000){
+    const k = (p - 1600)/4400, chew = Math.sin(A.t*0.025);
+    const m = bort(xc - S(4), GY-1, {pose:'lie', tilt:0.15 + chew*0.12, wag:Math.sin(A.t*0.04)});
+    // the shoe in his mouth, losing chunks as he goes
+    const sh = SP.shoe.map((r, ri) => r.split('').map((c, ci) => c === '#' && hash(ri*9 + ci) > k*0.7 ? '#' : '.').join(''));
+    spr(sh, m.x - 2, m.y - 3);
+    const n = Math.floor(k*6);
+    for(let i=0;i<n;i++) px(sx - S(2) + Math.round(hash(i+40)*S(14)), GY-1);   // scraps on the ground
+    if(Math.floor(A.t/260) % 3 === 0){ const fx = m.x + 4 + Math.round(hash(Math.floor(A.t/260))*3); px(fx, m.y - 4); px(fx+1, m.y - 6); }   // flying bits
+    A.caption = 'Chomp chomp';
+  } else {
+    for(let i=0;i<6;i++) px(sx - S(2) + Math.round(hash(i+40)*S(14)), GY-1);
+    hline(sx + 1, sx + 3, GY-1); px(sx + 2, GY-2);   // what's left of the sole
+    bort(xc, GY-1, {pose:'sit', wag:Math.sin(A.t*0.05), tongue:true});
+    spr(SP.heart, xc + S(8), GY - S(40));
+    A.caption = 'No regrets';
+  }
+}
+
+/* Mud roll: run at the puddle, roll around in it, shake off a mud storm, sit there proud and filthy. */
+function drawMud(p){
+  backdrop(0, true);
+  const mx = Math.round(LW*0.64), mw = S(15);
+  const puddle = () => { for(let yy=GY-1; yy<=GY+2; yy++){ const half = mw * Math.sqrt(1 - Math.pow((yy - GY + 0.5)/3, 2)); for(let xx=Math.round(mx-half); xx<=Math.round(mx+half); xx++){ if(yy === GY-1 || yy === GY+2 || (xx + yy) % 2) px(xx,yy); else off(xx,yy); } } };
+  puddle();
+  if(p < 1300){
+    const x = lerp(LW*0.15, mx - S(4), ease(p/1300));
+    bort(x, GY-1, {step:RUN(true), tongue:true, wag:1});
+  } else if(p < 4300){
+    const k = (p - 1300)/3000, f = Math.floor(k*12) % 4;
+    bort(mx, GY-1, {pose:'lie', flipV:f === 1 || f === 2, face:f >= 2 ? -1 : 1, tongue:true});
+    for(let i=0;i<4;i++){ const q = ((A.t*0.003) + i/4) % 1; px(mx - mw + Math.round(hash(i+60)*mw*2), GY - 2 - Math.round(Math.sin(q*Math.PI)*(4 + i*2))); }
+    A.caption = 'Splorch';
+  } else if(p < 5600){
+    const x = LW*0.28, sh = Math.floor(A.t/70) % 2;
+    bort(x, GY-1, {face:1, sx:sh ? 0.9 : 1, wag:Math.sin(A.t*0.09)*1.5});
+    flecks('stand');
+    for(let i=0;i<7;i++){ const a = i/7*Math.PI*2 + A.t*0.012, r = S(12) + ((A.t*0.03 + i*5) % 6); spr(SP.drop, x + Math.cos(a)*r, A.bf - S(12) + Math.sin(a)*r*0.6); }
+    A.caption = 'Shake it off';
+  } else {
+    const x = LW*0.28;
+    bort(x, GY-1, {face:1, pose:'sit', tongue:true, wag:Math.sin(A.t*0.05)});
+    flecks('sit');
+    spr(SP.heart, x + S(8), GY - S(40));
+    A.caption = 'Bath? Never heard of her';
+  }
+}
+
+/* TikTok dance: phone on a tripod films him nailing one move per cycle; likes float up at the end. */
+const TIKTOK = ['The Woah', 'Hit the Griddy', 'The Floss', 'Shuffle', 'Renegade', 'Point and sway'];
+function drawTikTok(p, cyc){
+  backdrop(0, true);
+  const u = p/ACTS.tiktok.T, name = TIKTOK[cyc % TIKTOK.length], k = clamp((u-0.1)/0.8), doing = u > 0.1 && u < 0.9;
+  const fx = Math.round(LW*0.14), fy = GY - S(24);
+  spr(SP.phone, fx, fy); line(fx+1, fy+6, fx-3, GY-1); line(fx+2, fy+6, fx+6, GY-1); vline(fx+1, fy+6, GY-1);   // phone on a tripod
+  if(Math.floor(A.t/500) % 2){ px(fx+1, fy-2); px(fx+2, fy-2); }   // recording light
+  for(let i=0;i<2;i++){ const ny = Math.round(GY - 18 - ((A.t*0.01 + i*12) % (GY-22))); spr(SP.note, Math.round(LW*(0.4 + 0.45*hash(i+95))), ny); }
+  let x = LW*0.58, y = GY-1, beat = Math.floor(A.t/250);
+  const o = {face:-1, tongue:true, wag:Math.sin(A.t*0.04)};
+  if(doing){
+    A.caption = name;
+    switch(name){
+      case 'The Woah': if(k > 0.35){ o.pose = 'sit'; o.paw = true; o.tilt = -0.25; } else y -= beat % 2; break;
+      case 'Hit the Griddy': o.step = beat % 2 === 1; x += Math.sin(A.t*0.006)*S(5); o.face = Math.sin(A.t*0.006) > 0 ? 1 : -1; y -= beat % 2; break;
+      case 'The Floss': o.face = beat % 2 ? -1 : 1; o.sx = beat % 2 ? 0.9 : 1; o.wag = beat % 2 ? 1.2 : -1.2; break;
+      case 'Shuffle': x += Math.round(Math.sin(A.t*0.009)*S(8)); o.step = Math.floor(A.t/120) % 2 === 1; break;
+      case 'Renegade': o.pose = 'sit'; o.paw = beat % 2 === 0; o.tilt = beat % 4 < 2 ? 0.2 : -0.2; break;
+      case 'Point and sway': o.tilt = Math.sin(A.t*0.008)*0.3; o.down = Math.floor(A.t/500) % 2 === 1; break;
+    }
+  } else { A.caption = ''; o.pose = 'sit'; }
+  bort(x, y, o);
+  if(u > 0.8){ const r = (u - 0.8)/0.2; for(let i=0;i<3;i++) spr(SP.heart, fx - 1 + i*6, fy - 7 - Math.round(r*(8 + i*4))); }   // the likes roll in
+}
+
+/* Squirrel watch: a squirrel dashes up the tree, Bort charges, then stands guard at the trunk staring up. */
+function drawSquirrel(p){
+  backdrop(0, true);
+  const tx = Math.round(LW*0.78), top = GY - S(34), cr = S(11);
+  for(let yy=top+cr-2; yy<GY; yy++){ px(tx-1, yy); px(tx+2, yy); }   // trunk
+  for(let a=0;a<64;a++){ const t = a/64*Math.PI*2, cx = tx + Math.round(Math.cos(t)*cr), cy = top + Math.round(Math.sin(t)*cr*0.8); if(cy < top + cr - 3 || Math.abs(cx - tx) > 3) px(cx, cy); }   // canopy
+  const x0 = LW*0.25, xt = tx - S(20);
+  // squirrel path: dash in from the right edge, up the trunk, sit in the leaves flicking its tail
+  let qx, qy, flip = true;
+  if(p < 1800){ qx = lerp(LW + 2, tx + 3, p/1800); qy = GY - 5 - (Math.floor(A.t/120) % 2); }
+  else if(p < 2600){ qx = tx + 3; qy = lerp(GY - 5, top - 1, (p-1800)/800); }
+  else { qx = tx - 2; qy = top - 2; flip = Math.floor(A.t/300) % 2 === 0; }
+  if(p < 2600){
+    bort(x0, GY-1, {pose:'sit', tilt:-0.15, wag:Math.sin(A.t*0.03)});
+    if(p > 700) spr(SP.ex, x0 + S(8), GY - S(40));
+    A.caption = 'SQUIRREL';
+  } else if(p < 3700){
+    const k = (p - 2600)/1100;
+    bort(lerp(x0, xt, ease(k)), GY-1, {step:RUN(true), tongue:true});
+    speedLines(lerp(x0, xt, ease(k)), 1, 2);
+    A.caption = '';
+  } else {
+    const bark = Math.floor(A.t/400) % 2 === 0;
+    bort(xt, GY-1, {pose:'sit', tilt:-0.35, wag:Math.sin(A.t*0.06)*1.3});
+    if(bark){ const bx = xt + S(10), by = GY - S(44); line(bx, by, bx+3, by-2); line(bx, by+2, bx+4, by+2); line(bx, by+4, bx+3, by+6); }   // bark lines
+    A.caption = 'Bark bark';
+  }
+  spr(SP.squirrel, qx, qy, flip);
+}
+
+/* Sprinkler: a spinning sprinkler sprays arcs of water; Bort leaps through, snapping at the drops. */
+function drawSprinkler(p){
+  backdrop(0, true);
+  const sx = Math.round(LW*0.5), u = p/ACTS.sprinkler.T;
+  hline(sx-1, sx+1, GY-1); px(sx, GY-2);   // sprinkler head
+  // run across and back, leaping over the sprinkler each pass (x ranges keep his head and tail on screen)
+  const going = u < 0.5, k = going ? u/0.5 : (u-0.5)/0.5, face = going ? 1 : -1;
+  const x = going ? lerp(LW*0.17, LW*0.74, k) : lerp(LW*0.83, LW*0.26, k), cx = x + face*S(4), near = Math.abs(cx - sx) < S(6);
+  const y = near ? GY-1 - Math.round(Math.cos((cx - sx)/S(6)*Math.PI/2)*S(8)) : GY-1;
+  bort(x, y, {face, step:RUN(!near), tuck:near, tongue:true, wag:Math.sin(A.t*0.06)});
+  for(let i=0;i<12;i++){ const q = ((A.t*0.0011) + i/12) % 1, ang = -Math.PI/2 + Math.sin(A.t*0.0015)*0.9 + (hash(i+80)-0.5)*0.5, v = S(14);
+    const dx = Math.cos(ang)*v*q*2, dy = Math.sin(ang)*v*q*3.2 + q*q*v*3; const yy = GY - 3 + dy; if(yy < GY - 1) spr(SP.drop, sx + dx, yy); }
+  if(near) A.caption = 'Snap!'; else A.caption = '';
 }
 function drawButterfly(p){
   backdrop(0);
