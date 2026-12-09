@@ -193,6 +193,14 @@ body.dim .shell::after{content:"Tap to wake";display:block;text-align:center;fon
 body.pocketed .shell::after{content:"Pocket lock on"}
 body.pocketed .dimclock{bottom:auto}
 @media (prefers-reduced-motion: no-preference){ .act,.btn{transition:background .15s,border-color .15s,color .15s} .act .fill{transition:width .4s} }
+/* Sideways phone: Bort's screen fills the left side, controls scroll on the right. */
+@media (orientation: landscape) and (max-height: 600px){
+  .app{max-width:none;margin:0;overflow-y:auto;padding-block:10px;
+    padding-left:calc(max(12px,env(safe-area-inset-left,0px)) + 58vw + 14px);padding-right:max(12px,env(safe-area-inset-right,0px))}
+  .shell{position:fixed;top:10px;bottom:10px;left:max(12px,env(safe-area-inset-left,0px));width:58vw;min-height:0;padding:10px 10px 6px;border-radius:24px}
+  .brand{margin-top:4px}
+  .app > :not(.shell){flex-shrink:0}
+}
 </style>
 </head>
 <body>
@@ -1215,7 +1223,7 @@ function resize(){
   const r = cv.parentElement.getBoundingClientRect(); DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = r.width; H = r.height; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0); ctx.imageSmoothingEnabled = false;
-  P = Math.max(3, Math.floor(W/66)); LW = Math.floor(W/P); LH = Math.floor(H/P);
+  P = Math.max(2, Math.min(Math.floor(W/66), Math.floor(H/48)));   // fit the height too, so a short sideways screen doesn't crop the scene LW = Math.floor(W/P); LH = Math.floor(H/P);
   OX = Math.floor((W - LW*P)/2); OY = Math.floor((H - LH*P)/2);
   GY = Math.max(34, Math.floor(LH*0.78)); buf = new Uint8Array(LW*LH); mk.width = LW; mk.height = LH; buildGhost(); dirty = true;
 }
