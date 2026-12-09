@@ -169,6 +169,10 @@ body.dim .paws{visibility:hidden}
 .kdog .btn{width:100%;padding:8px 6px;font-size:.78rem}
 label{display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:.9rem}
 input{font:inherit;font-weight:700;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.outfit{display:flex;gap:12px;align-items:center;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:8px}
+.outfit img{width:96px;flex:none;image-rendering:pixelated;border-radius:6px;background:var(--lcd)}
+.outfit div{display:grid;gap:2px;font-size:.78rem;min-width:0}
+.outfit b{display:inline-block;width:3.4em;color:var(--muted);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em}
 .sub{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:800;margin:4px 0 0}
 body.dim{background:#000}
 body.dim .app > :not(.shell){visibility:hidden}
@@ -200,7 +204,19 @@ body.pocketed .dimclock{bottom:auto}
   .shell{position:fixed;top:10px;bottom:10px;left:max(12px,env(safe-area-inset-left,0px));width:58vw;min-height:0;padding:10px 10px 6px;border-radius:24px}
   .brand{margin-top:4px}
   .app > :not(.shell){flex-shrink:0}
+  /* Stand mode: Bort's screen takes the whole phone, with a big stretch clock under it */
+  body.stand .app > :not(.shell){display:none}
+  body.stand .shell{right:max(12px,env(safe-area-inset-right,0px));width:auto}
+  body.stand .brand{display:none}
+  body.stand .standbar{display:flex}
 }
+#standBtn{display:none}
+@media (orientation: landscape) and (max-height: 600px){ #standBtn{display:inline-block} }
+.standbar{display:none;align-items:baseline;gap:12px;padding:6px 6px 0;color:#fff}
+.standbar b{font-family:var(--font-display);font-size:1.6rem;line-height:1;font-variant-numeric:tabular-nums}
+.standbar span{flex:1;font-size:.8rem;font-weight:800;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.standbar .link{color:#fff;border-color:rgba(255,255,255,.5);align-self:center}
+.statsbox{width:100%;font:12px/1.4 ui-monospace,Menlo,monospace;border:1.5px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink);resize:vertical}
 </style>
 </head>
 <body>
@@ -209,7 +225,7 @@ body.pocketed .dimclock{bottom:auto}
 <div class="app">
   <header>
     <div><h1>SitStay</h1><div class="date" id="today"></div></div>
-    <div class="top"><button class="link" id="pocketBtn" hidden>Pocket lock</button> <button class="link" id="openMenu" aria-haspopup="dialog">Menu</button></div>
+    <div class="top"><button class="link" id="pocketBtn" hidden>Pocket lock</button> <button class="link" id="standBtn">Stand mode</button> <button class="link" id="openMenu" aria-haspopup="dialog">Menu</button></div>
   </header>
 
   <div class="shell">
@@ -218,6 +234,7 @@ body.pocketed .dimclock{bottom:auto}
       <div class="toast" id="toast" hidden></div>
       <div class="burst" id="burst" hidden><b id="burstN">+0</b><span id="burstL">Good dog points</span><small id="burstS" hidden></small></div>
     </div>
+    <div class="standbar" id="standBar"><b id="standClock">0:00</b><span id="standSub"></span><button class="link" id="standExit">Exit stand mode</button></div>
     <div class="brand"><span id="brand">BORT</span><span class="paws" id="paws" role="img"></span></div>
   </div>
   <p class="status" id="status"></p>
@@ -343,8 +360,18 @@ body.pocketed .dimclock{bottom:auto}
       <button class="btn" id="openKennel">Kennel</button>
       <button class="btn" id="openGraves">Graveyard</button>
       <button class="btn" id="openSettings">Settings</button>
+      <button class="btn" id="openStats">Share stats with Claude</button>
     </div>
     <div class="actions"><button class="btn primary" id="menuDone">Done</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="stats" hidden>
+  <div class="card" role="dialog" aria-labelledby="statsTitle">
+    <h2 id="statsTitle">Share stats with Claude</h2>
+    <p class="note">A plain-text summary of your last 14 days. Nothing is sent anywhere. Copy it and paste it into a chat with Claude when you want ideas based on how you actually use SitStay.</p>
+    <textarea class="statsbox" id="statsText" readonly rows="12"></textarea>
+    <div class="actions"><button class="btn" id="statsDone">Done</button><button class="btn primary" id="statsCopy">Copy</button></div>
   </div>
 </div>
 
@@ -352,6 +379,7 @@ body.pocketed .dimclock{bottom:auto}
   <div class="card" role="dialog" aria-labelledby="closetTitle">
     <div class="colhead"><h2 id="closetTitle">Closet</h2><b id="bank">0 pts</b></div>
     <p class="note" id="closetNote"></p>
+    <div class="outfit" id="outfitNow"></div>
     <p class="sub">Shop</p><div class="tiles" id="shopList"></div>
     <p class="sub">Unlocked by age and surprises</p><div class="tiles" id="wearList"></div>
     <div class="actions"><button class="btn primary" id="closetDone">Done</button></div>
@@ -400,7 +428,32 @@ const WEAR = [{id:'bandana', name:'Bandana', age:1}, {id:'hat', name:'Party hat'
   {id:'bowtie', name:'Bow tie', rare:true}, {id:'flower', name:'Flower', rare:true}, {id:'halo', name:'Halo', rare:true},
   {id:'collar', name:'Collar', cost:150}, {id:'bow', name:'Hair bow', cost:250}, {id:'beanie', name:'Beanie', cost:400}, {id:'cowboy', name:'Cowboy hat', cost:600},
   {id:'scarf', name:'Scarf', cost:175}, {id:'santa', name:'Santa hat', cost:200}, {id:'antlers', name:'Reindeer antlers', cost:300}, {id:'boots', name:'Boots', cost:300},
-  {id:'tutu', name:'Tutu', cost:350}, {id:'pirate', name:'Pirate hat', cost:450}, {id:'cape', name:'Super cape', cost:500}];
+  {id:'tutu', name:'Tutu', cost:350}, {id:'pirate', name:'Pirate hat', cost:450}, {id:'cape', name:'Super cape', cost:500},
+  // holiday drops: surprise-only, and only while their season is on
+  {id:'sweater', name:'Ugly sweater', rare:true, season:'winter'}, {id:'jingle', name:'Jingle bells', rare:true, season:'winter'},
+  {id:'witch', name:'Witch hat', rare:true, season:'halloween'}, {id:'batwings', name:'Bat wings', rare:true, season:'halloween'},
+  {id:'hearts', name:'Heart glasses', rare:true, season:'valentine'}, {id:'leafcrown', name:'Leaf crown', rare:true, season:'autumn'},
+  {id:'stars', name:'Star glasses', rare:true, season:'fireworks'}];
+/* Outfit slots: one item per slot, so a hat, glasses, a scarf, an outfit and boots can all go on together. */
+const SLOTS = ['head','face','neck','body','feet'];
+const SLOT_NAMES = {head:'Head', face:'Face', neck:'Neck', body:'Body', feet:'Feet'};
+const SLOT_OF = {shades:'face', hearts:'face', stars:'face', bandana:'neck', bowtie:'neck', collar:'neck', scarf:'neck', jingle:'neck',
+  tutu:'body', cape:'body', sweater:'body', batwings:'body', boots:'feet'};
+const slotOf = id => SLOT_OF[id] || 'head';
+// Older saves kept one accessory in pet.wear; move it into its slot.
+function outfitOf(p){ if(!p) return {}; if(!p.outfit){ p.outfit = {}; if(p.wear) p.outfit[slotOf(p.wear)] = p.wear; } if('wear' in p) delete p.wear; return p.outfit; }
+const wearing = (p, id) => outfitOf(p)[slotOf(id)] === id;
+/* Seasons: decorations on Bort's screen, plus holiday-only surprise drops. */
+const SEASON_NAMES = {winter:'Dec 1 to Jan 6', halloween:'Oct 15 to 31', valentine:'Feb 1 to 14', autumn:'November', fireworks:'Jan 1 to 2 and Jul 1 to 5'};
+function season(d){
+  d = d || new Date(); const m = d.getMonth() + 1, day = d.getDate();
+  if((m === 1 && day <= 2) || (m === 7 && day <= 5)) return 'fireworks';
+  if(m === 12 || (m === 1 && day <= 6)) return 'winter';
+  if(m === 10 && day >= 15) return 'halloween';
+  if(m === 2 && day <= 14) return 'valentine';
+  if(m === 11) return 'autumn';
+  return null;
+}
 const ACT_BANK = 5;   // closet points for each finished enrichment activity (on top of play and game points)
 const WANDER = 3 * 60000;   // after you play with him, he pads around this long before napping again
 const RARE_TRICKS = ['Moonwalk!','Bow!','Wave!'];
@@ -679,13 +732,17 @@ function burstNote(text, ms){
   burstTimers.push(setTimeout(() => { el.hidden = true; }, ms));
 }
 function rollSurprise(){
-  if(Math.random() >= SURPRISE_ODDS) return null;
   const pt = store.pet; pt.rare = pt.rare || []; pt.tricks = pt.tricks || [];
+  // in season, unfound holiday items make surprises likelier and usually win the draw
+  const sn = season(), hol = WEAR.filter(w => w.season && w.season === sn && !pt.rare.includes(w.id));
+  if(Math.random() >= (hol.length ? 0.35 : SURPRISE_ODDS)) return null;
+  if(hol.length && Math.random() < 0.6){ const w = hol[Math.floor(Math.random()*hol.length)]; pt.rare.push(w.id);
+    return {line:'Holiday drop! '+PUP+' found '+w.name.toLowerCase()+'.', toast:'Holiday drop: '+w.name+'. Put it on in the Closet.'}; }
   const pool = [{kind:'find'}];
-  WEAR.forEach(w => { if(w.rare && !pt.rare.includes(w.id)) pool.push({kind:'wear', w}); });
+  WEAR.forEach(w => { if(w.rare && !w.season && !pt.rare.includes(w.id)) pool.push({kind:'wear', w}); });
   RARE_TRICKS.forEach(t => { if(!pt.tricks.includes(t)) pool.push({kind:'trick', t}); });
   const s = pool[Math.floor(Math.random()*pool.length)];
-  if(s.kind === 'wear'){ pt.rare.push(s.w.id); return {line:'Surprise! '+PUP+' found a '+s.w.name.toLowerCase()+'.', toast:'New accessory: '+s.w.name+'. Put it on in Settings.'}; }
+  if(s.kind === 'wear'){ pt.rare.push(s.w.id); return {line:'Surprise! '+PUP+' found a '+s.w.name.toLowerCase()+'.', toast:'New accessory: '+s.w.name+'. Put it on in the Closet.'}; }
   if(s.kind === 'trick'){ pt.tricks.push(s.t); return {line:'Surprise! '+PUP+' learned '+s.t.replace('!','')+'.', toast:'New trick unlocked. Watch for it in Trick training.'}; }
   return {line:'Surprise! '+PUP+' dug up '+FINDS[Math.floor(Math.random()*FINDS.length)], toast:''};
 }
@@ -1082,7 +1139,7 @@ function makeMain(i){
 const esc = t => String(t).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
 function openKennel(pick){
   const buried = !!store.pet.buried, swapOk = buried || canSwap();
-  const card = (pt, main, i) => '<div class="kdog'+(main ? ' main' : '')+'"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, pt.look), pt.wear || null, false)+'"><b>'+esc(pt.name)+'</b><small>'+yrs(pt.age || 0)+(main ? ' · Main dog' : ' · Napping')+'</small>'+
+  const card = (pt, main, i) => '<div class="kdog'+(main ? ' main' : '')+'"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, pt.look), outfitOf(pt), false)+'"><b>'+esc(pt.name)+'</b><small>'+yrs(pt.age || 0)+(main ? ' · Main dog' : ' · Napping')+'</small>'+
     (main ? '' : '<button class="btn" data-main="'+i+'"'+(swapOk ? '' : ' disabled')+'>Make main dog</button>')+'</div>';
   $('#kenList').innerHTML = (buried ? '' : card(store.pet, true, -1)) + store.kennel.map((pt, i) => card(pt, false, i)).join('');
   $('#kenNote').textContent = buried ? 'Choose who comes out of the kennel next.'
@@ -1122,11 +1179,11 @@ function collected(){
 }
 // Draw a small pup with a given look/accessory into its own canvas; locked items are a solid silhouette.
 function miniPup(look, wear, locked){
-  const sv = {LW, LH, buf, bx:A.bx, bf:A.bf, look:store.pet.look, wear:store.pet.wear, hop:A.hopStart};
+  const sv = {LW, LH, buf, bx:A.bx, bf:A.bf, look:store.pet.look, outfit:outfitOf(store.pet), hop:A.hopStart};
   LW = 60; LH = 54; buf = new Uint8Array(LW*LH); mk.width = LW; mk.height = LH;
-  store.pet.look = look; store.pet.wear = wear; A.hopStart = -1e9;
+  store.pet.look = look; store.pet.outfit = typeof wear === 'string' ? {[slotOf(wear)]:wear} : Object.assign({}, wear || {}); A.hopStart = -1e9;
   try{ bort(LW*0.36, LH-2, {tongue:false}); }
-  finally{ store.pet.look = sv.look; store.pet.wear = sv.wear; A.hopStart = sv.hop; A.bx = sv.bx; A.bf = sv.bf; }
+  finally{ store.pet.look = sv.look; store.pet.outfit = sv.outfit; A.hopStart = sv.hop; A.bx = sv.bx; A.bf = sv.bf; }
   const b = buf, w = LW, h = LH;
   if(locked){
     const out = new Uint8Array(w*h), q = [];
@@ -1144,7 +1201,7 @@ function miniPup(look, wear, locked){
 function openCollection(){
   const got = collected();
   const tile = (img, name, sub, locked) => '<div class="tile'+(locked ? ' locked' : '')+'"><img alt="" src="'+img+'"><span>'+name+'</span><small>'+sub+'</small></div>';
-  $('#colWear').innerHTML = WEAR.map(w => { const ok = got.wear.has(w.id); return tile(miniPup(LOOK0, w.id, !ok), ok || !w.rare ? w.name : '???', ok ? 'Found' : w.rare ? 'Surprise only' : w.cost ? 'Closet · '+w.cost+' pts' : 'Age '+w.age, !ok); }).join('');
+  $('#colWear').innerHTML = WEAR.map(w => { const ok = got.wear.has(w.id); return tile(miniPup(LOOK0, w.id, !ok), ok || !w.rare ? w.name : '???', ok ? 'Found' : w.season ? 'Holiday drop · '+SEASON_NAMES[w.season] : w.rare ? 'Surprise only' : w.cost ? 'Closet · '+w.cost+' pts' : 'Age '+w.age, !ok); }).join('');
   const allTricks = TRICKS.concat(RARE_TRICKS);
   $('#colTricks').innerHTML = allTricks.map(t => { const ok = got.tricks.has(t); return '<span class="chip '+(ok ? 'on' : 'locked')+'">'+(ok ? t.replace('!','')+' ✓' : '??? · surprise')+'</span>'; }).join('');
   const keys = Object.keys(TRAIT_NAMES);
@@ -1404,8 +1461,9 @@ function bortFace(o, head){
 }
 /* Accessories get their own pass: first the solid shape clears whatever outline is behind it,
    then the ink pass draws it with cut-out details (stripes, lenses, gems) so they read at LCD size. */
-function bortWear(o, head, ink){
-  const wear = !o.noWear && store.pet && store.pet.wear; if(!wear) return false;
+const WEAR_ORDER = ['body','feet','neck','head','face'];   // back to front
+function wornList(o){ if(o.noWear || !store.pet) return []; const of = outfitOf(store.pet); return WEAR_ORDER.map(k => of[k]).filter(id => id && WEAR.some(w => w.id === id)); }
+function bortWear(wear, head, ink){
   const g = mctx;
   if(BODY_WEAR.includes(wear)){ bortBodyWear(wear, ink); return true; }
   g.save(); g.translate(head.x, head.y); g.rotate(head.t); g.scale(HS, HS);
@@ -1482,6 +1540,26 @@ function bortWear(o, head, ink){
     g.beginPath(); g.moveTo(-26,-12); g.quadraticCurveTo(-24,-18, -16,-19); g.quadraticCurveTo(-6,-47, 4,-19); g.quadraticCurveTo(12,-18, 14,-12); g.quadraticCurveTo(-6,-15, -26,-12); g.closePath(); g.fill();   // wide bicorne
     cut(() => { dot(-6,-24,2.6); g.lineWidth = 1.3; cline(-10,-18.5, -2,-16.5); cline(-10,-16.5, -2,-18.5); });   // skull and crossbones
     if(ink) dot(-6,-24,0.9);
+  } else if(wear === 'jingle'){
+    g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-16,5); g.quadraticCurveTo(-6,13, 4,9); g.stroke();
+    dot(-9,15,3.4); dot(-1,15.5,3.4);           // two bells
+    cut(() => { g.lineWidth = 1.2; cline(-11.5,16, -6.5,16); cline(-3.5,16.5, 1.5,16.5); });   // bell slits
+  } else if(wear === 'witch'){
+    g.beginPath(); g.ellipse(-5,-12,19,3.2,-0.05,0,Math.PI*2); g.fill();   // brim
+    poly([-14,-13, 4,-13, -1,-26, -8,-36, -16,-38, -10,-30]);              // crooked cone
+    cut(() => { g.fillRect(-12,-17.5,14,2.6); });                         // band
+    if(ink) g.fillRect(-4,-17.5,3,2.6);                                   // buckle
+  } else if(wear === 'leafcrown'){
+    for(let i=0;i<6;i++){ const t = Math.PI*(1.05 + i*0.16), x = -5 + Math.cos(t)*13, y = -8 + Math.sin(t)*7;
+      g.save(); g.translate(x, y); g.rotate(t + Math.PI/2); g.beginPath(); g.ellipse(0,-3,2.4,4.6,0,0,Math.PI*2); g.fill(); g.restore(); }
+    cut(() => { g.lineWidth = 1; for(let i=0;i<6;i++){ const t = Math.PI*(1.05 + i*0.16), x = -5 + Math.cos(t)*13, y = -8 + Math.sin(t)*7; cline(x, y, x + Math.cos(t)*4, y + Math.sin(t)*4); } });   // leaf veins
+  } else if(wear === 'hearts' || wear === 'stars'){
+    const shape = (x,y,r) => { if(wear === 'hearts'){ dot(x-r*0.5,y-r*0.35,r*0.6); dot(x+r*0.5,y-r*0.35,r*0.6); poly([x-r*1.08,y-r*0.1, x+r*1.08,y-r*0.1, x,y+r]); }
+      else { const pts = []; for(let i=0;i<10;i++){ const a = -Math.PI/2 + i*Math.PI/5, rr = i % 2 ? r*0.45 : r*1.1; pts.push(x + Math.cos(a)*rr, y + Math.sin(a)*rr); } poly(pts); } };
+    shape(5,-4,4.6); shape(15,-4,3);            // near lens, far lens past the snout
+    g.fillRect(9,-5,3,2);                       // bridge
+    g.lineWidth = 2.4; g.beginPath(); g.moveTo(1,-5); g.lineTo(-10,-3); g.stroke();   // arm
+    cut(() => dot(4,-5,1.1));                   // glint
   } else if(wear === 'halo'){
     g.lineWidth = 3.4; g.beginPath(); g.ellipse(-4,-40,11,3.2,0,0,Math.PI*2); g.stroke();
     if(ink){ g.fillRect(8,-47,1.8,5.4); g.fillRect(6.3,-45.2,5.4,1.8); }   // twinkle
@@ -1490,7 +1568,7 @@ function bortWear(o, head, ink){
   return true;
 }
 /* Body accessories draw in body space (after bortBase), keyed off the pose the limbs pass just drew. */
-const BODY_WEAR = ['boots', 'tutu', 'cape'];
+const BODY_WEAR = ['boots', 'tutu', 'cape', 'sweater', 'batwings'];
 function bortBodyWear(wear, ink){
   const g = mctx, P = BODY.pose;
   const poly = pts => { g.beginPath(); g.moveTo(pts[0],pts[1]); for(let i=2;i<pts.length;i+=2) g.lineTo(pts[i],pts[i+1]); g.closePath(); g.fill(); };
@@ -1517,6 +1595,23 @@ function bortBodyWear(wear, ink){
       g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation = 'destination-out';
       for(let y=0;y<LH;y++) for(let x=(y%2);x<LW;x+=2) g.fillRect(x,y,1,1);
       g.restore(); }
+  } else if(wear === 'sweater'){
+    let pts;
+    if(P === 'sit') pts = [-9,-35, 7,-35, 11,-24, 9,-12, -10,-11, -12,-24];
+    else if(P === 'lie') pts = [-13,-21, 15,-22, 17,-13, 14,-5, -12,-5, -15,-13];
+    else { if(BODY.bow){ g.translate(-20,-20); g.rotate(0.2); g.translate(20,20); } pts = [-13,-31, 8,-31, 18,-29, 23,-22, 20,-15, 13,-13, -13,-13, -16,-22]; }
+    poly(pts);
+    const xs = [], ys = []; for(let i=0;i<pts.length;i+=2){ xs.push(pts[i]); ys.push(pts[i+1]); }
+    const x0 = Math.min(...xs) + 2, x1 = Math.max(...xs) - 2, ym = (Math.min(...ys) + Math.max(...ys))/2;
+    cut(() => { g.lineWidth = 1.3; g.beginPath(); for(let x=x0, i=0; x<=x1; x+=3, i++) g[i ? 'lineTo' : 'moveTo'](x, ym + (i % 2 ? -1.6 : 1.6)); g.stroke();   // zigzag knit band
+      for(let x=x0+2; x<x1-1; x+=5){ g.beginPath(); g.arc(x, ym - 5, 0.9, 0, Math.PI*2); g.fill(); g.beginPath(); g.arc(x+2.5, ym + 5, 0.9, 0, Math.PI*2); g.fill(); } });   // snowflake dots
+  } else if(wear === 'batwings'){
+    const [bx, by] = P === 'sit' ? [-4,-31] : P === 'lie' ? [-2,-19] : [-2,-28];
+    if(P !== 'sit' && P !== 'lie' && BODY.bow){ g.translate(-20,-20); g.rotate(0.2); g.translate(20,20); }
+    g.translate(bx, by); g.scale(1.6, 1.6);
+    poly([0,0, 6,-9, 9,-6, 13,-12, 15,-5, 20,-9, 17,2, 8,1]);      // near wing, sweeping forward
+    poly([-2,0, -8,-10, -11,-6, -16,-12, -17,-4, -22,-7, -18,3, -8,2]);   // far wing, sweeping back
+    cut(() => { g.lineWidth = 1.2; cline(3,-1, 9,-6); cline(5,0, 13,-10); cline(-4,-1, -11,-6); cline(-6,0, -16,-10); });   // wing ribs
   } else if(wear === 'cape'){
     if(P === 'sit') poly([10,-35, 4,-30, -4,-26, -14,-14, -20,-2, -14,-4, -9,-1, -4,-4, 0,-14, 8,-27, 14,-33]);
     else if(P === 'lie') poly([18,-25, 12,-20, -6,-21, -20,-18, -30,-10, -24,-12, -18,-8, -12,-12, -4,-14, 6,-24]);
@@ -1550,24 +1645,27 @@ function bort(cx, foot, o){
   bortBase(cx, foot, o); bortMarks(o); const eye = bortFace(o, info.head);
   d = g.getImageData(0,0,LW,LH).data;
   for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(d[i*4+3] > 100) buf[i] = 1; }
-  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH); bortBase(cx, foot, o);
-  if(bortWear(o, info.head, false)){
+  // each worn item, back to front: its solid shape clears what's behind, then its ink pass draws it
+  const worn = wornList(o);
+  for(const item of worn){
+    g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH); bortBase(cx, foot, o); bortWear(item, info.head, false);
     d = g.getImageData(0,0,LW,LH).data;
     for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(d[i*4+3] > 100) buf[i] = 0; }
-    g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH); bortBase(cx, foot, o); bortWear(o, info.head, true);
+    g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH); bortBase(cx, foot, o); bortWear(item, info.head, true);
     d = g.getImageData(0,0,LW,LH).data;
     for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(d[i*4+3] > 100) buf[i] = 1; }
   }
+  const glasses = worn.some(id => slotOf(id) === 'face');
   if(eye && o.fill){
     // filled silhouette (small park pal): the eye is a clear 2x2 window so it reads at tiny size
     const ex = Math.round(eye.x) - 1, ey = Math.round(eye.y) - 1;
     off(ex, ey); off(ex+1, ey); off(ex, ey+1); off(ex+1, ey+1);
-  } else if(eye && !(store.pet && store.pet.wear === 'shades') && pupScale() < 0.38){
+  } else if(eye && !glasses && pupScale() < 0.38){
     // small Bort (games): a 2x2 eye, or the 3x3 eye would cover half his head
     const ex = Math.round(eye.x) - 1, ey = Math.round(eye.y) - 1;
     off(ex-1, ey); off(ex-1, ey+1); off(ex+2, ey); off(ex+2, ey+1); off(ex, ey-1); off(ex+1, ey-1); off(ex, ey+2); off(ex+1, ey+2);
     px(ex, ey); px(ex+1, ey); px(ex, ey+1); px(ex+1, ey+1);
-  } else if(eye && !(store.pet && store.pet.wear === 'shades')){
+  } else if(eye && !glasses){
     // big round chihuahua eye: 3x3 with a shine pixel, ringed in clear so it pops off the head outline
     const ex = Math.round(eye.x) - 1, ey = Math.round(eye.y) - 1;
     for(let yy=-1;yy<=3;yy++) for(let xx=-1;xx<=3;xx++) if((xx<0||xx>2||yy<0||yy>2) && !(xx<0&&yy<0) && !(xx>2&&yy<0) && !(xx<0&&yy>2) && !(xx>2&&yy>2)) off(ex+xx, ey+yy);
@@ -1609,6 +1707,31 @@ function sparkleLayer(now){
   if(now >= A.sparkUntil) return;
   const cy = A.bf - S(16), r = S(14) + Math.floor((A.sparkUntil - now)/400);
   for(let i=0;i<4;i++){ const ang = i*Math.PI/2 + now*0.004; spr(Math.floor(now/150 + i) % 2 ? SP.spark : SP.spark2, A.bx + Math.cos(ang)*r - 1, cy + Math.sin(ang)*r*0.6 - 1); }
+}
+/* Seasonal decorations over the scene: snow, bats, hearts, leaves, fireworks. */
+SP.bat = [["#...#","##.##",".###."], [".#.#.","#####","#.#.#"]];
+SP.pumpkin = ["..#..",".###.","#.#.#","#####",".###."];
+SP.tinyHeart = ["#.#","###",".#."];
+SP.leaf = [".#","##","#."];
+function seasonLayer(now){
+  const sn = season(); if(!sn) return;
+  if(sn === 'winter'){
+    for(let i=0;i<16;i++){ const sp = 0.004 + hash(i+5)*0.004, y = Math.floor((now*sp + hash(i+9)*GY) % GY), x = Math.round((hash(i)*LW + Math.sin(now*0.0012 + i)*2 + LW) % LW);
+      if(y > 10 || x < LW - 30) px(x, y); }   // keep the hearts corner readable
+    for(let x=0;x<LW;x+=1) if(hash(x+300) > 0.55) px(x, GY-1);   // snow dusting on the ground
+  } else if(sn === 'halloween'){
+    const span = LW + 20, bx = ((now*0.012) % span) - 10, by = 14 + Math.round(Math.sin(now*0.004)*3);
+    spr(SP.bat[Math.floor(now/180) % 2], bx, by);
+    spr(SP.pumpkin, LW - 8, GY - 5);
+  } else if(sn === 'valentine'){
+    for(let i=0;i<3;i++){ const y = Math.round(GY - 4 - ((now*0.006 + i*14) % (GY - 14))), x = Math.round(LW*(0.15 + 0.7*hash(i+50)) + Math.sin(now*0.003 + i)*2); spr(SP.tinyHeart, x, y); }
+  } else if(sn === 'autumn'){
+    for(let i=0;i<5;i++){ const y = Math.floor((now*(0.005 + hash(i+70)*0.003) + hash(i+71)*GY) % GY), x = Math.round(LW*hash(i+72) + Math.sin(now*0.002 + i*2)*4); if(y > 10 || x < LW - 30) spr(SP.leaf, x, y, Math.floor(now/400 + i) % 2 === 0); }
+  } else if(sn === 'fireworks'){
+    for(let j=0;j<2;j++){ const c = Math.floor(now/1600) + j*7, k = ((now + j*800) % 1600)/1600, cx = Math.round(LW*(0.2 + 0.6*hash(c+11))), cy = Math.round(8 + hash(c+12)*12);
+      if(k < 0.25){ px(cx, cy + Math.round((1 - k/0.25)*(GY - cy - 2))); }   // rocket going up
+      else { const r = Math.round((k - 0.25)/0.75*7); for(let a=0;a<8;a++){ const t = a*Math.PI/4; px(cx + Math.round(Math.cos(t)*r), cy + Math.round(Math.sin(t)*r*0.8)); } } }
+  }
 }
 function happiness(){ const d = day(); let h = 4; if(d.hungry) h--; h -= Math.min(2, d.poops); if(d.leaves >= 3) h--; return Math.max(0, h); }
 function careLayer(now){
@@ -2347,11 +2470,11 @@ function frame(){
     else if(store.mode === 'ended') drawKennel(now);
     else if(store.mode === 'free') drawSleep(now);
     else drawSleep(now);
-    if(!store.pet.dead){ careLayer(now); sparkleLayer(now); }
+    if(!store.pet.dead){ if(!A.game) seasonLayer(now); careLayer(now); sparkleLayer(now); }
     if(partying && now - A.partyStart < 600 && Math.floor((now - A.partyStart)/100) % 2 === 0) for(let i=0;i<buf.length;i++) buf[i] ^= 1;
     present();
   }
-  if(now - lastUI > 250){ lastUI = now; render(); }
+  if(now - lastUI > 250){ lastUI = now; render(); updateStand(now); }
   if(now - lastSave > 5000){ lastSave = now; save(); }
   requestAnimationFrame(frame);
 }
@@ -2508,10 +2631,12 @@ function renderSettings(){
 function renderCloset(){
   const pt = store.pet, bank = store.bank || 0;
   $('#bank').textContent = bank+' pts';
-  $('#closetNote').textContent = 'Earn points from play, games and every finished enrichment activity (+'+ACT_BANK+'). Tap something you own to put it on '+pt.name+', tap again to take it off.';
+  const of = outfitOf(pt);
+  $('#closetNote').textContent = 'Earn points from play, games and every finished enrichment activity (+'+ACT_BANK+'). '+pt.name+' can wear one thing per slot: head, face, neck, body and feet. Tap to put it on, tap again to take it off.';
+  $('#outfitNow').innerHTML = '<img alt="" src="'+miniPup(pt.look || LOOK0, of, false)+'"><div>'+SLOTS.map(k => '<span><b>'+SLOT_NAMES[k]+'</b> '+(of[k] ? esc(WEAR.find(w => w.id === of[k]).name) : '·')+'</span>').join('')+'</div>';
   const tile = w => {
-    const ok = owns(pt, w), on = pt.wear === w.id, buy = !ok && w.cost, afford = buy && bank >= w.cost;
-    const sub = on ? 'Wearing' : ok ? 'Tap to wear' : buy ? (afford ? 'Buy · '+w.cost+' pts' : w.cost+' pts · need '+(w.cost - bank)+' more') : w.rare ? 'Surprise only' : 'Age '+w.age;
+    const ok = owns(pt, w), on = wearing(pt, w.id), buy = !ok && w.cost, afford = buy && bank >= w.cost;
+    const sub = on ? 'Wearing' : ok ? SLOT_NAMES[slotOf(w.id)]+' · tap to wear' : buy ? (afford ? 'Buy · '+w.cost+' pts' : w.cost+' pts · need '+(w.cost - bank)+' more') : w.season ? 'Holiday drop' : w.rare ? 'Surprise only' : 'Age '+w.age;
     return '<button class="tile'+(ok ? '' : ' locked')+(afford ? ' buy' : '')+'" data-wear="'+w.id+'" aria-pressed="'+on+'"'+(ok || afford ? '' : ' disabled')+'><img alt="" src="'+miniPup(pt.look || LOOK0, w.id, !ok && !afford)+'"><span>'+(ok || !w.rare ? w.name : '???')+'</span><small>'+sub+'</small></button>';
   };
   $('#shopList').innerHTML = WEAR.filter(w => w.cost).map(tile).join('');
@@ -2520,9 +2645,9 @@ function renderCloset(){
     const w = WEAR.find(x => x.id === b.dataset.wear);
     if(!owns(pt, w)){
       if(!w.cost || (store.bank || 0) < w.cost) return;
-      store.bank -= w.cost; store.owned = (store.owned || []).concat(w.id); pt.wear = w.id;
+      store.bank -= w.cost; store.owned = (store.owned || []).concat(w.id); outfitOf(pt)[slotOf(w.id)] = w.id;
       beep(SFX.tick); showToast(pt.name+' got the '+w.name+'!');
-    } else pt.wear = pt.wear === w.id ? null : w.id;
+    } else { const of = outfitOf(pt), k = slotOf(w.id); if(of[k] === w.id) delete of[k]; else of[k] = w.id; }
     save(); renderCloset(); dirty = true;
   }));
 }
@@ -2589,6 +2714,45 @@ $('#pocketBtn').addEventListener('click', pocketOn);
   ['pointerup','pointercancel'].forEach(t => pk.addEventListener(t, e => { if(e.pointerType === 'mouse') end(); }));
 })();
 $('#menuDone').addEventListener('click', () => closeSheet('#menu'));
+/* Stand mode: a saved preference that only takes effect while the phone is sideways. */
+function applyStand(){ document.body.classList.toggle('stand', !!store.stand); }
+$('#standBtn').addEventListener('click', () => { store.stand = true; applyStand(); save(); });
+$('#standExit').addEventListener('click', () => { store.stand = false; applyStand(); save(); });
+applyStand();
+let lastStand = 0;
+function updateStand(now){
+  if(!store.stand || now - lastStand < 500) return; lastStand = now;
+  const d = day();
+  if(store.mode === 'playing'){
+    const a = currentAct(), left = GOAL - (d.actMs[a] || 0);
+    $('#standClock').textContent = fmtClock(d.streakMs);
+    $('#standSub').textContent = 'this stretch · '+fmt(d.focusMs)+' today · '+ACTS[a].name+(d.done[a] ? ' done ✓' : ' done in '+Math.max(1, Math.ceil(left/MIN))+' min');
+  } else { $('#standClock').textContent = fmt(d.focusMs); $('#standSub').textContent = store.mode === 'ended' ? 'focus today · day ended' : 'focus today · start your day to begin'; }
+}
+/* Stats for Claude: a readable summary the user copies themselves. Nothing leaves the phone. */
+function statsText(){
+  const lines = [], pt = store.pet, of = outfitOf(pt), today = new Date();
+  lines.push('SitStay stats · '+today.toDateString());
+  lines.push(pt.name+': '+yrs(pt.age)+' · streak '+streak()+' · savers '+(store.savers || 0)+' · full days '+fullDays()+' · daily goal '+fmtGoal(store.goalMin));
+  lines.push('Points '+(store.bank || 0)+' · bought: '+((store.owned || []).map(id => (WEAR.find(w => w.id === id) || {}).name).filter(Boolean).join(', ') || 'none'));
+  lines.push('Wearing: '+(SLOTS.filter(k => of[k]).map(k => SLOT_NAMES[k]+' '+WEAR.find(w => w.id === of[k]).name).join(', ') || 'nothing')+' · dogs in kennel '+(store.kennel || []).length);
+  lines.push('');
+  lines.push('Date | focus | longest stretch | sessions | times away (time) | activities done | meals | poop left | play/hurdle/catch pts');
+  for(let i=13;i>=0;i--){
+    const dt = new Date(today); dt.setDate(dt.getDate() - i); const k = keyOf(dt), d = store.days[k];
+    if(!d || !(d.focusMs || d.startedAt)){ lines.push(k+' | no session'); continue; }
+    const done = (d.acts || []).map(a => (ACTS[a] ? ACTS[a].name : a)+(d.done[a] ? ' ✓' : ' ('+Math.floor((d.actMs[a] || 0)/MIN)+'m)')).join(', ');
+    lines.push([k, fmt(d.focusMs || 0), fmt(d.longestMs || 0), d.sessions || 0, (d.leaves || 0)+' ('+fmt(d.awayMs || 0)+')', done, d.meals || 0, d.poops || 0, (d.playPts || 0)+'/'+(d.gamePts || 0)+'/'+(d.catchPts || 0)].join(' | '));
+  }
+  return lines.join('\n');
+}
+$('#openStats').addEventListener('click', () => { closeSheet('#menu'); $('#statsText').value = statsText(); openSheet('#stats'); });
+$('#statsDone').addEventListener('click', () => closeSheet('#stats'));
+$('#statsCopy').addEventListener('click', async () => {
+  const t = $('#statsText'); let ok = false;
+  try{ await navigator.clipboard.writeText(t.value); ok = true; }catch(e){ t.focus(); t.select(); try{ ok = document.execCommand('copy'); }catch(e2){} }
+  $('#statsCopy').textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => { $('#statsCopy').textContent = 'Copy'; }, 1800);
+});
 $('#menu').addEventListener('click', e => { if(e.target === e.currentTarget || e.target.closest('.menu .btn')) closeSheet('#menu'); });
 $('#openCloset').addEventListener('click', () => { renderCloset(); openSheet('#closet'); });
 $('#closetDone').addEventListener('click', () => closeSheet('#closet'));
