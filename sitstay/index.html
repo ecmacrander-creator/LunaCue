@@ -1356,12 +1356,25 @@ new ResizeObserver(() => { resize(); placeDimClock(); }).observe($('#lcd'));
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 new MutationObserver(readColors).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
 
-const px = (x,y,c) => { x = Math.round(x); y = Math.round(y); if(x>=0 && y>=0 && x<LW && y<LH) buf[y*LW+x] = c || 1; };
+let PEN = 1;   // current drawing color for px/lines/sprites (1 = ink)
+const px = (x,y,c) => { x = Math.round(x); y = Math.round(y); if(x>=0 && y>=0 && x<LW && y<LH) buf[y*LW+x] = c || PEN; };
+// Draw a scene prop in one color (ink on the lock screen).
+function inC(hex, fn){ const sv = PEN; PEN = colorOn() ? ci(hex) : 1; try{ fn(); } finally{ PEN = sv; } }
+const SPR_HEX = {sun:'#F2B630', tree:'#4E9A47', cloud:'#8FC1E6', heart:'#E0483E', heartO:'#E0483E', tinyHeart:'#E0483E', bubble:'#6FB7E8', pop:'#6FB7E8',
+  flyA:'#F08A3C', flyB:'#F08A3C', poop:'#8A5A32', bowl:'#3D7FD0', bone:'#B9864C', flower:'#E8609A', stone:'#8C8F96', spark:'#F2B630', spark2:'#F2B630',
+  sock:'#7B5BC4', pumpkin:'#E87A26', bat:'#5B3B8C', leaf:'#E0862F', brush:'#3D7FD0', cuke:'#4E9A47', drop:'#4F9FE0', splash:'#4F9FE0', shoe:'#A0522D',
+  phone:'#34303A', squirrel:'#B5652E', note:'#8A5AC2', z:'#6E8FB8'};
+let SPR_MAP = null, SPR_N = 0;
+function sprHex(rows){
+  const n = Object.keys(SP).length;
+  if(!SPR_MAP || n !== SPR_N){ SPR_MAP = new Map(); SPR_N = n; for(const k in SP){ const v = SP[k]; if(Array.isArray(v[0])) v.forEach(f => SPR_MAP.set(f, k)); else SPR_MAP.set(v, k); } }
+  return SPR_HEX[SPR_MAP.get(rows)];
+}
 const off = (x,y) => { x = Math.round(x); y = Math.round(y); if(x>=0 && y>=0 && x<LW && y<LH) buf[y*LW+x] = 0; };
 const hline = (x0,x1,y) => { for(let x=Math.round(x0);x<=Math.round(x1);x++) px(x,y); };
 const vline = (x,y0,y1) => { for(let y=Math.round(y0);y<=Math.round(y1);y++) px(x,y); };
 function line(x0,y0,x1,y1){ x0=Math.round(x0); y0=Math.round(y0); x1=Math.round(x1); y1=Math.round(y1); const dx=Math.abs(x1-x0), dy=-Math.abs(y1-y0), sx=x0<x1?1:-1, sy=y0<y1?1:-1; let e=dx+dy; for(let i=0;i<500;i++){ px(x0,y0); if(x0===x1&&y0===y1) break; const e2=2*e; if(e2>=dy){e+=dy;x0+=sx;} if(e2<=dx){e+=dx;y0+=sy;} } }
-function spr(rows, x, y, flip){ x = Math.round(x); y = Math.round(y); const w = rows[0].length, col = (rows === SP.heart || rows === SP.heartO) && colorOn() ? ci(HEART_RED) : 1;
+function spr(rows, x, y, flip){ x = Math.round(x); y = Math.round(y); const w = rows[0].length, hx = PEN === 1 && colorOn() ? sprHex(rows) : null, col = hx ? ci(hx) : PEN;
   for(let r=0;r<rows.length;r++) for(let c=0;c<w;c++) if(rows[r][c] === '#') px(flip ? x+w-1-c : x+c, y+r, col); }
 const lerp = (a,b,u) => a + (b-a)*u;
 const clamp = (u) => Math.max(0, Math.min(1, u));
@@ -1708,11 +1721,11 @@ function bort(cx, foot, o){
   A.bx = cx; A.bf = foot;
   const g = mctx;
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH); g.fillStyle = '#000'; g.strokeStyle = '#000';
-  bortBase(cx, foot, o); const info = bortShape(o), LK = petLook(), darkCoat = LK.mark === 'dark', COL = colorOn(), cc = COATS[LK.color] || COATS.tan, coatI = ci(cc[0]), markI = ci(cc[1]);
+  bortBase(cx, foot, o); const info = bortShape(o), LK = petLook(), darkCoat = LK.mark === 'dark', COL = colorOn(), cc = COATS[LK.color] || COATS.tan, coatI = ci(cc[0]), markI = ci(cc[1]), FILL = o.fill && !COL;
   const x0 = Math.max(1, Math.round(cx) - 40), x1 = Math.min(LW-2, Math.round(cx) + 40), y0 = Math.max(0, Math.round(foot) - 58), y1 = Math.min(LH-2, Math.round(foot) + 6);
   let d = g.getImageData(0,0,LW,LH).data;
   const inside = i => d[i*4+3] > 110;
-  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(!inside(i)) continue; if(o.fill || !inside(i-1) || !inside(i+1) || !inside(i-LW) || !inside(i+LW)) buf[i] = 1; else if(COL) buf[i] = darkCoat ? markI : coatI; else if(darkCoat) buf[i] = 1; else if(o.solid) buf[i] = 0; }
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(!inside(i)) continue; if(FILL || !inside(i-1) || !inside(i+1) || !inside(i-LW) || !inside(i+LW)) buf[i] = 1; else if(COL) buf[i] = darkCoat ? markI : coatI; else if(darkCoat) buf[i] = 1; else if(o.solid) buf[i] = 0; }
   const body = d;
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH);
   bortBase(cx, foot, o); bortShape(Object.assign({}, o, {_limbs:1}));
@@ -1722,7 +1735,7 @@ function bort(cx, foot, o){
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH);
   bortBase(cx, foot, o); bortMarks(o);
   d = g.getImageData(0,0,LW,LH).data;
-  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(d[i*4+3] > 100) buf[i] = COL && !o.fill ? markI : 1; }
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(d[i*4+3] > 100) buf[i] = COL ? markI : 1; }
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH);
   bortBase(cx, foot, o); const eye = bortFace(o, info.head);
   d = g.getImageData(0,0,LW,LH).data;
@@ -1742,7 +1755,7 @@ function bort(cx, foot, o){
       else if(k) buf[i] = 1; }
   }
   const glasses = worn.some(id => slotOf(id) === 'face');
-  if(eye && o.fill){
+  if(eye && FILL){
     // filled silhouette (small park pal): the eye is a clear 2x2 window so it reads at tiny size
     const ex = Math.round(eye.x) - 1, ey = Math.round(eye.y) - 1;
     off(ex, ey); off(ex+1, ey); off(ex, ey+1); off(ex+1, ey+1);
@@ -1760,13 +1773,13 @@ function bort(cx, foot, o){
   }
   const m = {x:Math.round(info.mouth.x), y:Math.round(info.mouth.y)};
   if(o.item === 'ball') ball(m.x, m.y);
-  else if(o.item === 'disc') hline(m.x-2, m.x+2, m.y);
+  else if(o.item === 'disc') inC('#F08A3C', () => hline(m.x-2, m.x+2, m.y));
   else if(o.item === 'bone') spr(SP.bone, m.x-1, m.y-1);
   else if(o.tongue){ const tc = colorOn() ? ci(TONGUE) : 1; px(m.x-1, m.y, tc); px(m.x-1, m.y+1, tc); }
   return m;
 }
 const RUN = on => on ? STEP() : undefined;
-function ball(x,y){ px(x,y); px(x+1,y); px(x,y+1); px(x+1,y+1); }
+function ball(x,y){ inC('#E0483E', () => { px(x,y); px(x+1,y); px(x,y+1); px(x+1,y+1); }); }
 
 function backdrop(scroll, noTrees){
   spr(SP.sun, 14, 2);   // top left, next to the bowl; hearts live top right so tall hats don't collide
@@ -1779,12 +1792,14 @@ function backdrop(scroll, noTrees){
     const x = Math.round(k*sp - toff + hash(k)*10);
     if(!noTrees && hash(k+7) > 0.35) spr(SP.tree, x, GY - 8);
   }
-  hline(0, LW-1, GY);
+  inC('#6E9B45', () => hline(0, LW-1, GY));
+  PEN = colorOn() ? ci('#7DB356') : 1;
   const tsp = 7, j0 = Math.floor(scroll/tsp);
   for(let j=j0;j<j0+Math.ceil(LW/tsp)+2;j++){
     const x = Math.round(j*tsp - scroll + hash(j)*4), y = GY + 3 + Math.floor(hash(j+3)*(LH-GY-5));
     if(y < LH-1 && hash(j+9) > 0.4){ px(x,y); px(x+1,y-1); px(x+2,y); }
   }
+  PEN = 1;
 }
 SP.spark = [".#.","###",".#."];
 SP.sock = ["##..","##..","##..","####",".###"];
@@ -1803,8 +1818,8 @@ function seasonLayer(now){
   const sn = season(); if(!sn) return;
   if(sn === 'winter'){
     for(let i=0;i<16;i++){ const sp = 0.004 + hash(i+5)*0.004, y = Math.floor((now*sp + hash(i+9)*GY) % GY), x = Math.round((hash(i)*LW + Math.sin(now*0.0012 + i)*2 + LW) % LW);
-      if(y > 10 || x < LW - 30) px(x, y); }   // keep the hearts corner readable
-    for(let x=0;x<LW;x+=1) if(hash(x+300) > 0.55) px(x, GY-1);   // snow dusting on the ground
+      if(y > 10 || x < LW - 30) px(x, y, colorOn() ? ci('#A9C6E3') : 1); }   // keep the hearts corner readable
+    for(let x=0;x<LW;x+=1) if(hash(x+300) > 0.55) px(x, GY-1, colorOn() ? ci('#C9DCEE') : 1);   // snow dusting on the ground
   } else if(sn === 'halloween'){
     const span = LW + 20, bx = ((now*0.012) % span) - 10, by = 14 + Math.round(Math.sin(now*0.004)*3);
     spr(SP.bat[Math.floor(now/180) % 2], bx, by);
@@ -1814,9 +1829,10 @@ function seasonLayer(now){
   } else if(sn === 'autumn'){
     for(let i=0;i<5;i++){ const y = Math.floor((now*(0.005 + hash(i+70)*0.003) + hash(i+71)*GY) % GY), x = Math.round(LW*hash(i+72) + Math.sin(now*0.002 + i*2)*4); if(y > 10 || x < LW - 30) spr(SP.leaf, x, y, Math.floor(now/400 + i) % 2 === 0); }
   } else if(sn === 'fireworks'){
-    for(let j=0;j<2;j++){ const c = Math.floor(now/1600) + j*7, k = ((now + j*800) % 1600)/1600, cx = Math.round(LW*(0.2 + 0.6*hash(c+11))), cy = Math.round(8 + hash(c+12)*12);
+    for(let j=0;j<2;j++){ PEN = colorOn() ? ci(['#E0483E','#3D7FD0','#F2B630','#8A5AC2'][(Math.floor(now/1600) + j*7) % 4]) : 1; const c = Math.floor(now/1600) + j*7, k = ((now + j*800) % 1600)/1600, cx = Math.round(LW*(0.2 + 0.6*hash(c+11))), cy = Math.round(8 + hash(c+12)*12);
       if(k < 0.25){ px(cx, cy + Math.round((1 - k/0.25)*(GY - cy - 2))); }   // rocket going up
       else { const r = Math.round((k - 0.25)/0.75*7); for(let a=0;a<8;a++){ const t = a*Math.PI/4; px(cx + Math.round(Math.cos(t)*r), cy + Math.round(Math.sin(t)*r*0.8)); } } }
+    PEN = 1;
   }
 }
 function happiness(){ const d = day(); let h = 4; if(d.hungry) h--; h -= Math.min(2, d.poops); if(d.leaves >= 3) h--; return Math.max(0, h); }
@@ -1825,10 +1841,10 @@ function careLayer(now){
   const hp = happiness(), hx = LW - 27;
   for(let i=0;i<4;i++) spr(i < hp ? SP.heart : SP.heartO, hx + i*6, 2);
   // happy meter under the hearts: fills with focus time, dance when full
-  if(store.mode === 'playing'){ const f = Math.round(22*((d.focusMs % HAPPY)/HAPPY)); for(let x=0;x<=22;x++) if(x <= f || x % 2 === 0) px(hx + x, 8); }
+  if(store.mode === 'playing'){ const f = Math.round(22*((d.focusMs % HAPPY)/HAPPY)), on = colorOn(); for(let x=0;x<=22;x++) if(x <= f) px(hx + x, 8, on ? ci('#E8609A') : 1); else if(x % 2 === 0) px(hx + x, 8, on ? ci('#E3D3B4') : 1); }
   // meal icon, top left: bowl, full or empty with a blinking "!"
   spr(SP.bowl, 2, 4);
-  if(!d.hungry){ hline(3,6,3); }
+  if(!d.hungry){ inC('#B9864C', () => hline(3,6,3)); }
   else if(Math.floor(now/500) % 2){ spr(SP.ex, 9, 1); }
   // poop on the ground, left side
   const n = d.poops, cleaning = now < A.cleanUntil;
@@ -1836,11 +1852,11 @@ function careLayer(now){
     const x = 2 + i*7;
     spr(SP.poop, x, GY-3);
     const ph = Math.floor(now/350) % 2;
-    px(x+1, GY-5-ph); px(x+2, GY-6+ph); px(x+3, GY-5-ph);
+    inC('#9AA36A', () => { px(x+1, GY-5-ph); px(x+2, GY-6+ph); px(x+3, GY-5-ph); });   // stink lines
   }
   if(cleaning){
     const k = (now - A.cleanStart)/1200;
-    for(let i=0;i<3;i++){ const x = 4 + i*7, y = GY-4 - Math.round(k*6); px(x,y); px(x-1,y); px(x+1,y); px(x,y-1); px(x,y+1); }
+    inC('#6FB7E8', () => { for(let i=0;i<3;i++){ const x = 4 + i*7, y = GY-4 - Math.round(k*6); px(x,y); px(x-1,y); px(x+1,y); px(x,y-1); px(x,y+1); } });
   }
 }
 
@@ -1902,12 +1918,12 @@ function drawFrisbee(p){
   else { face = -1; pose = 'sit'; }
   if(p >= 600 && p < 2600){ const u = (p-600)/2000; disc = [lerp(0, xL+4, u), lerp(LH*0.4, GY-S(22), u) - Math.sin(Math.PI*u)*LH*0.1]; }
   else if(p >= 4400){ disc = [x0 - S(14), GY-1]; }
-  if(disc) hline(disc[0], disc[0]+3, disc[1]);
+  if(disc) inC('#F08A3C', () => hline(disc[0], disc[0]+3, disc[1]));
   bort(x, y, {face, step:RUN(run), item, pose, tuck, tongue:!item});
 }
 function drawBubbles(p, cyc){
   backdrop(0);
-  for(let i=0;i<4;i++){ const y = Math.round(LH - ((A.t*0.006 + i*LH/4) % (LH*1.1))), x = Math.round(LW*(0.1 + 0.8*hash(i+20)) + Math.sin(A.t*0.002 + i)*2); if(y < GY-2){ px(x,y-1); px(x-1,y); px(x+1,y); px(x,y+1); } }
+  for(let i=0;i<4;i++){ const y = Math.round(LH - ((A.t*0.006 + i*LH/4) % (LH*1.1))), x = Math.round(LW*(0.1 + 0.8*hash(i+20)) + Math.sin(A.t*0.002 + i)*2); if(y < GY-2) inC('#A9D3F0', () => { px(x,y-1); px(x-1,y); px(x+1,y); px(x,y+1); }); }
   const prev = LW*(0.25 + 0.5*hash(cyc)), tx = LW*(0.25 + 0.5*hash(cyc+1)), face = tx >= prev ? 1 : -1;
   const bx = tx + face*S(9), by = lerp(4, GY-S(34), ease(p/1800));
   if(p < 2050) spr(SP.bubble, bx-2, by-2); else if(p < 2450) spr(SP.pop, bx-2, by-2);
@@ -1918,11 +1934,11 @@ function drawBubbles(p, cyc){
 function drawDig(p){
   backdrop(0);
   const x = LW*0.45, grow = clamp(p/5000), h = 1 + Math.floor(grow*3), mx = x - S(15), hx = Math.round(x + S(14));
-  for(let i=0;i<h;i++) hline(mx-(h-i)*2+1, mx+(h-i)*2-1, GY-1-i);
+  inC('#8A5A32', () => { for(let i=0;i<h;i++) hline(mx-(h-i)*2+1, mx+(h-i)*2-1, GY-1-i); });
   for(let i=0;i<5;i++) off(hx + i, GY);
-  px(hx-1, GY+1); px(hx+5, GY+1); hline(hx, hx+4, GY+2);
+  inC('#8A5A32', () => { px(hx-1, GY+1); px(hx+5, GY+1); hline(hx, hx+4, GY+2); });
   if(p < 5000){
-    for(let j=0;j<4;j++){ const q = ((A.t*0.0022) + j/4) % 1; px(x - 2 - q*14, GY - 3 - Math.sin(q*Math.PI)*9); }
+    inC('#8A5A32', () => { for(let j=0;j<4;j++){ const q = ((A.t*0.0022) + j/4) % 1; px(x - 2 - q*14, GY - 3 - Math.sin(q*Math.PI)*9); } });
     bort(x, GY-1, {down:true, step:Math.floor(A.t/120) % 2 === 1});
   } else {
     bort(x, GY-1, {pose:'sit', item:'bone'});
@@ -1932,10 +1948,10 @@ function drawDig(p){
 function drawSnuffle(p, cyc){
   backdrop(0);
   const T = ACTS.snuffle.T, mx = Math.round(LW*0.2), mw = Math.round(LW*0.62), u = p/T;
-  hline(mx, mx+mw, GY-1); for(let x=mx;x<=mx+mw;x+=2) px(x, GY-2);
+  inC('#3BA59A', () => { hline(mx, mx+mw, GY-1); for(let x=mx;x<=mx+mw;x+=2) px(x, GY-2); });
   const spot = i => mx + mw*(0.1 + 0.2*i);
   const j = cyc % 5, pj = (cyc + 4) % 5;
-  for(let i=0;i<5;i++){ if(i === j && u > 0.75) continue; px(spot(i), GY-4); px(spot(i)+1, GY-4); }
+  inC('#A0522D', () => { for(let i=0;i<5;i++){ if(i === j && u > 0.75) continue; px(spot(i), GY-4); px(spot(i)+1, GY-4); } });
   const x = lerp(spot(pj), spot(j), ease(u/0.4)) - S(15);
   bort(x, GY-3, {down:u >= 0.4, step:RUN(u < 0.4)});
   if(u > 0.75) spr(SP.heart, x + S(6), GY - S(36)); else if(u > 0.4) spr(SP.q, x + S(6), GY - S(36));
@@ -1945,7 +1961,7 @@ function drawTug(){
   const x = LW*0.62 + Math.round(Math.sin(A.t*0.004)*2);
   const m = bort(x, GY-1, {face:-1, step:Math.floor(A.t/300) % 2 === 1});
   const ey = GY - 10 + Math.round(Math.sin(A.t*0.004));
-  line(0, ey, LW*0.25, ey + 2); line(LW*0.25, ey + 2, m.x, m.y);
+  inC('#D8473B', () => { line(0, ey, LW*0.25, ey + 2); line(LW*0.25, ey + 2, m.x, m.y); });
 }
 /* Agility course: hurdle, weave poles, tunnel, A-frame, tire jump, then the course repeats.
    One obstacle per cycle, so the unit count matches what's on screen. */
@@ -1969,6 +1985,7 @@ function drawAgility(){
   const rings = [];
   for(let n=n0;n<n0+Math.ceil(LW/sp)+2;n++){
     const hx = posOf(n), k = COURSE[((n % 5) + 5) % 5];
+    PEN = colorOn() ? ci({hurdle:'#D8473B', weave:'#3D7FD0', tunnel:'#F2B630', aframe:'#E87A26', tire:'#34303A'}[k]) : 1;
     if(k === 'hurdle'){ vline(hx-G(3), GY-G(7), GY-1); vline(hx+G(3), GY-G(7), GY-1); hline(hx-G(3), hx+G(3), GY-G(6)); }
     else if(k === 'weave'){ for(let i=-2;i<=2;i++){ const wx = hx + i*G(5); vline(wx, GY-G(9), GY-1); if((n + i) % 2) px(wx, GY-G(9)-1); } }
     else if(k === 'tunnel'){
@@ -1984,6 +2001,7 @@ function drawAgility(){
       hline(hx-G(4), hx+G(4), cy - r - 2); vline(hx-G(4), cy - r - 2, GY-1); vline(hx+G(4), cy - r - 2, GY-1);
     }
   }
+  PEN = 1;
   // inside the tunnel he's out of sight; the tunnel jiggles as he runs through
   if(hide == null) bort(x, y, o);
   else if(Math.floor(A.t/120) % 2) px(hide + Math.round(rel), GY - G(8) - 2);
@@ -1998,21 +2016,21 @@ function drawSpa(p){
   backdrop(0, true);
   const tx = Math.round(LW*0.72), mx = Math.round(LW*0.3), rim = GY - S(7), tl = tx - S(11), tr = tx + S(12);
   // towel mat
-  hline(mx - S(16), mx + S(13), GY-1); px(mx - S(16), GY-2); px(mx + S(13), GY-2);
-  for(let xx = mx - S(14); xx < mx + S(12); xx += 3) px(xx, GY-2);
+  inC('#E8609A', () => { hline(mx - S(16), mx + S(13), GY-1); px(mx - S(16), GY-2); px(mx + S(13), GY-2);
+  for(let xx = mx - S(14); xx < mx + S(12); xx += 3) px(xx, GY-2); });
   const tub = (fill) => {
-    if(fill) for(let yy=rim+1; yy<GY; yy++) for(let xx=tl+1; xx<tr; xx++) off(xx, yy);
-    hline(tl-1, tr+1, rim); vline(tl, rim, GY-3); vline(tr, rim, GY-3); hline(tl+2, tr-2, GY-2); px(tl+1, GY-3); px(tr-1, GY-3);
-    px(tl+3, GY-1); px(tr-3, GY-1);
+    if(fill) for(let yy=rim+1; yy<GY; yy++) for(let xx=tl+1; xx<tr; xx++){ if(colorOn()) px(xx, yy, ci('#CFE6F6')); else off(xx, yy); }
+    inC('#8C9AA8', () => { hline(tl-1, tr+1, rim); vline(tl, rim, GY-3); vline(tr, rim, GY-3); hline(tl+2, tr-2, GY-2); px(tl+1, GY-3); px(tr-1, GY-3);
+    px(tl+3, GY-1); px(tr-3, GY-1); });
   };
-  const foam = (n) => { for(let i=0;i<n;i++){ const fx = tl + 2 + Math.round((tr - tl - 4)*hash(i+70)), fy = rim - 1 - Math.round(hash(i+71)*2); px(fx, fy); px(fx+1, fy); if(i % 2) px(fx, fy-1); } };
+  const foam = (n) => inC('#8FC1E6', () => { for(let i=0;i<n;i++){ const fx = tl + 2 + Math.round((tr - tl - 4)*hash(i+70)), fy = rim - 1 - Math.round(hash(i+71)*2); px(fx, fy); px(fx+1, fy); if(i % 2) px(fx, fy-1); } });
   if(p < 3600){
     // scrub in the tub
     bort(tx, GY-1, {pose:'sit', tongue:true, wag:Math.sin(A.t*0.03)});
     tub(true); foam(9);
-    for(let i=0;i<3;i++){ const bx = tx - S(8) + i*S(8), by = Math.round(rim - 4 - ((A.t*0.008 + i*7) % 16)); if(by > 2){ px(bx, by-1); px(bx-1, by); px(bx+1, by); px(bx, by+1); } }
+    for(let i=0;i<3;i++){ const bx = tx - S(8) + i*S(8), by = Math.round(rim - 4 - ((A.t*0.008 + i*7) % 16)); if(by > 2) inC('#8FC1E6', () => { px(bx, by-1); px(bx-1, by); px(bx+1, by); px(bx, by+1); }); }
     const head = A.bf - S(26);
-    for(let i=0;i<4;i++) px(A.bx + S(4) + i*2 - 3, head - (i % 2));   // shampoo suds on his head
+    inC('#8FC1E6', () => { for(let i=0;i<4;i++) px(A.bx + S(4) + i*2 - 3, head - (i % 2)); });   // shampoo suds on his head
     spr(SP.brush, A.bx - S(6) + Math.round(Math.sin(A.t*0.012)*S(3)), A.bf - S(17));
   } else if(p < 4900){
     // hop out and shake off
@@ -2029,7 +2047,7 @@ function drawSpa(p){
     bort(mx, GY-2, {pose:'lie', sleep:true, face:-1});
     const k = pupScale(), ex = Math.round(mx - (25 + 6)*k), ey = Math.round(GY-2 + 1 + (-22 - 3)*k);
     spr(SP.cuke, ex - 1, ey - 1);
-    hline(mx + S(1), mx + S(9), GY - S(9)); hline(mx + S(1), mx + S(9), GY - S(9) - 1);   // folded towel on his back
+    inC('#E8609A', () => { hline(mx + S(1), mx + S(9), GY - S(9)); hline(mx + S(1), mx + S(9), GY - S(9) - 1); });   // folded towel on his back
     for(let i=0;i<2;i++){ const ph = ((A.t*0.0004) + i/2) % 1; spr(SP.spark, mx - S(16) - Math.round(ph*3), GY - S(18) - Math.round(ph*6)); }
   } else {
     // stroll back and hop in
@@ -2046,18 +2064,18 @@ function drawSwim(p){
   const x0 = Math.round(LW*0.34), WL = GY + 2, swimY = WL + S(6), bob = Math.round(Math.sin(A.t*0.006));
   const water = () => {
     for(let y=GY; y<LH; y++) for(let x=x0+1; x<LW; x++) off(x, y);
-    vline(x0, GY, WL);                                            // the bank drops to the water
-    for(let x=x0+1; x<LW; x++){ const w = ((x + Math.floor(A.t/220)) % 7); if(w !== 3) px(x, w === 1 ? WL-1 : WL); }   // rolling surface
+    inC('#6E9B45', () => vline(x0, GY, WL));                      // the bank drops to the water
+    inC('#3D7FD0', () => { for(let x=x0+1; x<LW; x++){ const w = ((x + Math.floor(A.t/220)) % 7); if(w !== 3) px(x, w === 1 ? WL-1 : WL); } });   // rolling surface
   };
   // under the surface: clear, then a drifting dash shimmer so it reads as water, not ground
   const under = () => {
     const sh = Math.floor(A.t/260);
     for(let y=WL+1; y<LH; y++) for(let x=x0+1; x<LW; x++){
-      off(x, y);
-      if((y - WL) % 2 === 0 && ((x + y*3 + (y % 4 ? sh : -sh)) % 9 + 9) % 9 < 3) px(x, y);
+      if(colorOn()) px(x, y, ci('#BFDDF3')); else off(x, y);
+      if((y - WL) % 2 === 0 && ((x + y*3 + (y % 4 ? sh : -sh)) % 9 + 9) % 9 < 3) px(x, y, colorOn() ? ci('#6FB7E8') : 1);
     }
   };
-  const wake = (x, face) => { for(let i=1;i<=3;i++){ const wx = Math.round(x - face*(S(12) + i*3)); if(wx > x0+1 && wx < LW-1 && (Math.floor(A.t/200) + i) % 3){ px(wx, WL-1); px(wx-1, WL-2); px(wx+1, WL-2); } } };
+  const wake = (x, face) => { for(let i=1;i<=3;i++){ const wx = Math.round(x - face*(S(12) + i*3)); if(wx > x0+1 && wx < LW-1 && (Math.floor(A.t/200) + i) % 3) inC('#FFFFFF', () => { px(wx, WL-1); px(wx-1, WL-2); px(wx+1, WL-2); }); } };
   const xs = LW*0.12, edge = x0 - S(8), xin = LW*0.47, xfar = LW*0.82;
   water(); under();
   if(p < 1200){
@@ -2087,7 +2105,7 @@ function drawSwim(p){
 function drawYoga(p, cyc){
   backdrop(0, true);
   const T = ACTS.yoga.T, u = p/T, x = Math.round(LW*0.5), name = YOGA[cyc % YOGA.length];
-  hline(x - S(16), x + S(17), GY-1); px(x - S(16), GY-2); px(x + S(17), GY-2);   // mat
+  inC('#8A5AC2', () => { hline(x - S(16), x + S(17), GY-1); px(x - S(16), GY-2); px(x + S(17), GY-2); });   // mat
   const holding = u > 0.1 && u < 0.92, breathe = Math.sin(A.t*0.0025) > 0;
   A.caption = holding ? name : '';
   let o = {}, y = GY-2;
@@ -2103,7 +2121,7 @@ function drawYoga(p, cyc){
   bort(x, y, o);
   if(holding && name !== 'Savasana' && name !== "Child's pose"){
     // breath: a small cloud puffs from his nose on the exhale
-    if(!breathe){ const m = {x:A.bx + S(15), y:A.bf - S(20)}; px(m.x + 2, m.y); px(m.x + 3, m.y - 1); px(m.x + 4, m.y); }
+    if(!breathe){ const m = {x:A.bx + S(15), y:A.bf - S(20)}; inC('#8FC1E6', () => { px(m.x + 2, m.y); px(m.x + 3, m.y - 1); px(m.x + 4, m.y); }); }
   }
   if(holding && (name === 'Savasana' || name === "Child's pose")) for(let i=0;i<2;i++){ const ph = ((A.t*0.0004) + i/2) % 1; spr(SP.z, x + S(14) + Math.round(ph*4), GY - S(18) - Math.round(ph*7)); }
   if(u > 0.85 && u < 0.95) spr(SP.heart, x - 2, GY - S(32));
@@ -2115,7 +2133,7 @@ SP.squirrel = ["##...","#.###","##.##","..###","..#.#"];
 const speedLines = (x, face, n) => { for(let i=0;i<n;i++){ const yy = GY - S(8) - i*S(7), a = x - face*(S(26) + i*3), b = a - face*S(10); hline(Math.min(a,b), Math.max(a,b), yy); } };
 // mud/dirt flecks on his coat; offsets in pup units so they stay on him at any size
 const flecks = (pose) => { const pts = pose === 'sit' ? [[-3,-14],[1,-9],[-6,-6]] : [[-6,-11],[-1,-12],[4,-10],[-9,-9]];
-  for(const [dx,dy] of pts){ const x = A.bx + S(dx), y = A.bf + S(dy); px(x,y); px(x+1,y); px(x,y+1); } };
+  inC('#6B4423', () => { for(const [dx,dy] of pts){ const x = A.bx + S(dx), y = A.bf + S(dy); px(x,y); px(x+1,y); px(x,y+1); } }); };
 
 /* Zoomies: flat-out sprint across the yard and back, skid into a play bow at each end. One lap = there and back. */
 function drawZoomies(p){
@@ -2128,7 +2146,7 @@ function drawZoomies(p){
     if(leg > 0.12 && leg < 0.7) speedLines(x, face, 3);
   } else {
     bort(x, GY-1, {face, down:true, wag:Math.sin(A.t*0.06)*1.3, tongue:true});
-    for(let i=0;i<4;i++){ const k = (leg - 0.78)/0.22; px(x + face*S(14) + face*i*2, GY - 1 - Math.round(Math.sin(k*Math.PI)*(2 + i))); }   // skid dust
+    inC('#B9A07A', () => { for(let i=0;i<4;i++){ const k = (leg - 0.78)/0.22; px(x + face*S(14) + face*i*2, GY - 1 - Math.round(Math.sin(k*Math.PI)*(2 + i))); } });   // skid dust
   }
 }
 
@@ -2149,12 +2167,12 @@ function drawShoe(p){
     const sh = SP.shoe.map((r, ri) => r.split('').map((c, ci) => c === '#' && hash(ri*9 + ci) > k*0.7 ? '#' : '.').join(''));
     spr(sh, m.x - 2, m.y - 3);
     const n = Math.floor(k*6);
-    for(let i=0;i<n;i++) px(sx - S(2) + Math.round(hash(i+40)*S(14)), GY-1);   // scraps on the ground
-    if(Math.floor(A.t/260) % 3 === 0){ const fx = m.x + 4 + Math.round(hash(Math.floor(A.t/260))*3); px(fx, m.y - 4); px(fx+1, m.y - 6); }   // flying bits
+    inC('#A0522D', () => { for(let i=0;i<n;i++) px(sx - S(2) + Math.round(hash(i+40)*S(14)), GY-1); });   // scraps on the ground
+    if(Math.floor(A.t/260) % 3 === 0){ const fx = m.x + 4 + Math.round(hash(Math.floor(A.t/260))*3); inC('#A0522D', () => { px(fx, m.y - 4); px(fx+1, m.y - 6); }); }   // flying bits
     A.caption = 'Chomp chomp';
   } else {
-    for(let i=0;i<6;i++) px(sx - S(2) + Math.round(hash(i+40)*S(14)), GY-1);
-    hline(sx + 1, sx + 3, GY-1); px(sx + 2, GY-2);   // what's left of the sole
+    inC('#A0522D', () => { for(let i=0;i<6;i++) px(sx - S(2) + Math.round(hash(i+40)*S(14)), GY-1);
+    hline(sx + 1, sx + 3, GY-1); px(sx + 2, GY-2); });   // what's left of the sole
     bort(xc, GY-1, {pose:'sit', wag:Math.sin(A.t*0.05), tongue:true});
     spr(SP.heart, xc + S(8), GY - S(40));
     A.caption = 'No regrets';
@@ -2165,7 +2183,7 @@ function drawShoe(p){
 function drawMud(p){
   backdrop(0, true);
   const mx = Math.round(LW*0.64), mw = S(15);
-  const puddle = () => { for(let yy=GY-1; yy<=GY+2; yy++){ const half = mw * Math.sqrt(1 - Math.pow((yy - GY + 0.5)/3, 2)); for(let xx=Math.round(mx-half); xx<=Math.round(mx+half); xx++){ if(yy === GY-1 || yy === GY+2 || (xx + yy) % 2) px(xx,yy); else off(xx,yy); } } };
+  const puddle = () => { for(let yy=GY-1; yy<=GY+2; yy++){ const half = mw * Math.sqrt(1 - Math.pow((yy - GY + 0.5)/3, 2)); for(let xx=Math.round(mx-half); xx<=Math.round(mx+half); xx++){ if(yy === GY-1 || yy === GY+2 || (xx + yy) % 2) px(xx,yy, colorOn() ? ci('#6B4423') : 1); else if(colorOn()) px(xx,yy, ci('#9C6B3F')); else off(xx,yy); } } };
   puddle();
   if(p < 1300){
     const x = lerp(LW*0.15, mx - S(4), ease(p/1300));
@@ -2173,13 +2191,13 @@ function drawMud(p){
   } else if(p < 4300){
     const k = (p - 1300)/3000, f = Math.floor(k*12) % 4;
     bort(mx, GY-1, {pose:'lie', flipV:f === 1 || f === 2, face:f >= 2 ? -1 : 1, tongue:true});
-    for(let i=0;i<4;i++){ const q = ((A.t*0.003) + i/4) % 1; px(mx - mw + Math.round(hash(i+60)*mw*2), GY - 2 - Math.round(Math.sin(q*Math.PI)*(4 + i*2))); }
+    inC('#6B4423', () => { for(let i=0;i<4;i++){ const q = ((A.t*0.003) + i/4) % 1; px(mx - mw + Math.round(hash(i+60)*mw*2), GY - 2 - Math.round(Math.sin(q*Math.PI)*(4 + i*2))); } });
     A.caption = 'Splorch';
   } else if(p < 5600){
     const x = LW*0.28, sh = Math.floor(A.t/70) % 2;
     bort(x, GY-1, {face:1, sx:sh ? 0.9 : 1, wag:Math.sin(A.t*0.09)*1.5});
     flecks('stand');
-    for(let i=0;i<7;i++){ const a = i/7*Math.PI*2 + A.t*0.012, r = S(12) + ((A.t*0.03 + i*5) % 6); spr(SP.drop, x + Math.cos(a)*r, A.bf - S(12) + Math.sin(a)*r*0.6); }
+    inC('#6B4423', () => { for(let i=0;i<7;i++){ const a = i/7*Math.PI*2 + A.t*0.012, r = S(12) + ((A.t*0.03 + i*5) % 6); spr(SP.drop, x + Math.cos(a)*r, A.bf - S(12) + Math.sin(a)*r*0.6); } });
     A.caption = 'Shake it off';
   } else {
     const x = LW*0.28;
@@ -2196,8 +2214,8 @@ function drawTikTok(p, cyc){
   backdrop(0, true);
   const u = p/ACTS.tiktok.T, name = TIKTOK[cyc % TIKTOK.length], k = clamp((u-0.1)/0.8), doing = u > 0.1 && u < 0.9;
   const fx = Math.round(LW*0.14), fy = GY - S(24);
-  spr(SP.phone, fx, fy); line(fx+1, fy+6, fx-3, GY-1); line(fx+2, fy+6, fx+6, GY-1); vline(fx+1, fy+6, GY-1);   // phone on a tripod
-  if(Math.floor(A.t/500) % 2){ px(fx+1, fy-2); px(fx+2, fy-2); }   // recording light
+  spr(SP.phone, fx, fy); inC('#8C8F96', () => { line(fx+1, fy+6, fx-3, GY-1); line(fx+2, fy+6, fx+6, GY-1); vline(fx+1, fy+6, GY-1); });   // phone on a tripod
+  if(Math.floor(A.t/500) % 2) inC('#E0483E', () => { px(fx+1, fy-2); px(fx+2, fy-2); });   // recording light
   for(let i=0;i<2;i++){ const ny = Math.round(GY - 18 - ((A.t*0.01 + i*12) % (GY-22))); spr(SP.note, Math.round(LW*(0.4 + 0.45*hash(i+95))), ny); }
   let x = LW*0.58, y = GY-1, beat = Math.floor(A.t/250);
   const o = {face:-1, tongue:true, wag:Math.sin(A.t*0.04)};
@@ -2220,8 +2238,8 @@ function drawTikTok(p, cyc){
 function drawSquirrel(p){
   backdrop(0, true);
   const tx = Math.round(LW*0.78), top = GY - S(34), cr = S(11);
-  for(let yy=top+cr-2; yy<GY; yy++){ px(tx-1, yy); px(tx+2, yy); }   // trunk
-  for(let a=0;a<64;a++){ const t = a/64*Math.PI*2, cx = tx + Math.round(Math.cos(t)*cr), cy = top + Math.round(Math.sin(t)*cr*0.8); if(cy < top + cr - 3 || Math.abs(cx - tx) > 3) px(cx, cy); }   // canopy
+  inC('#8A5A32', () => { for(let yy=top+cr-2; yy<GY; yy++){ px(tx-1, yy); px(tx+2, yy); } });   // trunk
+  for(let a=0;a<64;a++){ const t = a/64*Math.PI*2, cx = tx + Math.round(Math.cos(t)*cr), cy = top + Math.round(Math.sin(t)*cr*0.8); if(cy < top + cr - 3 || Math.abs(cx - tx) > 3) px(cx, cy, colorOn() ? ci('#4E9A47') : 1); }   // canopy
   const x0 = LW*0.25, xt = tx - S(20);
   // squirrel path: dash in from the right edge, up the trunk, sit in the leaves flicking its tail
   let qx, qy, flip = true;
@@ -2250,7 +2268,7 @@ function drawSquirrel(p){
 function drawSprinkler(p){
   backdrop(0, true);
   const sx = Math.round(LW*0.5), u = p/ACTS.sprinkler.T;
-  hline(sx-1, sx+1, GY-1); px(sx, GY-2);   // sprinkler head
+  inC('#3BA56B', () => { hline(sx-1, sx+1, GY-1); px(sx, GY-2); });   // sprinkler head
   // run across and back, leaping over the sprinkler each pass (x ranges keep his head and tail on screen)
   const going = u < 0.5, k = going ? u/0.5 : (u-0.5)/0.5, face = going ? 1 : -1;
   const x = going ? lerp(LW*0.17, LW*0.74, k) : lerp(LW*0.83, LW*0.26, k), cx = x + face*S(4), near = Math.abs(cx - sx) < S(6);
@@ -2270,12 +2288,12 @@ function drawButterfly(p){
 }
 /* Dog park: Bort plays with two park regulars, drawn with the same pup engine in different looks. */
 // Pal 0 is a Dalmatian, pal 1 a little scruffy pup.
-const PALS = [{ears:'fold', tail:'straight', mark:'spots', snout:'long', size:1}, {ears:'fold', tail:'curl', mark:'none', snout:'short', size:0.72}];
+const PALS = [{ears:'fold', tail:'straight', mark:'spots', snout:'long', size:1, color:'white'}, {ears:'fold', tail:'curl', mark:'none', snout:'short', size:0.72, color:'black', coat:'fluffy'}];
 // The little pal is drawn as a filled silhouette: an outline that small breaks up into stray pixels.
 // Your kennel dogs come to the park in place of the regulars (first kennel dog replaces the Dalmatian, and so on).
 function pal(i, x, y, o){
   const sv = {look:store.pet.look, hop:A.hopStart, bx:A.bx, bf:A.bf}, k = store.kennel && store.kennel[i];
-  store.pet.look = k ? Object.assign({}, LOOK0, k.look) : PALS[i]; A.hopStart = -1e9;
+  store.pet.look = k ? Object.assign({}, LOOK0, k.look) : Object.assign({}, LOOK0, PALS[i]); A.hopStart = -1e9;
   try{ bort(x, y, Object.assign({noWear:true, solid:true, fill:!k && i === 1}, o)); }
   finally{ store.pet.look = sv.look; A.hopStart = sv.hop; A.bx = sv.bx; A.bf = sv.bf; }
 }
@@ -2364,7 +2382,7 @@ function parkZoomies(p, T, wag){
   pal(1, LW*0.92, GY-1, {pose:'sit', face: x < LW*0.92 ? -1 : 1, wag});
   if(k < 0.8){
     bort(x, GY-1 - (Math.floor(A.t/90) % 2), {face, step:Math.floor(A.t/90) % 2 === 1, tongue:true, wag:wag*2, solid:true});
-    for(let i=1;i<=2;i++) px(x - face*S(14) - face*i*3, GY - 3 - i);   // dust puffs
+    inC('#B9A07A', () => { for(let i=1;i<=2;i++) px(x - face*S(14) - face*i*3, GY - 3 - i); });   // dust puffs
   } else {
     bort(x, GY-2, {pose:'lie', tongue:true, wag, solid:true});
     if(Math.floor(p/400) % 2) spr(SP.heart, x - 2, GY - S(26));
@@ -2375,8 +2393,8 @@ function parkPuddle(p, T, wag){
   backdrop(0);
   const k = p/T, pc = Math.round(LW*0.52), pw = S(13);
   // the puddle: a flat oval on the ground line with ripples
-  for(let x=-pw; x<=pw; x++){ const d = Math.round(3*Math.sqrt(1 - (x/pw)*(x/pw))); for(let y=0;y<=d;y++) if((x + y + Math.floor(A.t/400)) % 2 === 0) px(pc + x, GY + y); }
-  for(let i=0;i<2;i++){ const r = 2 + ((A.t*0.008 + i*5) % 9); off(pc - r, GY - 1); px(pc - r, GY - 1 + 0); px(pc + r, GY - 1); }
+  for(let x=-pw; x<=pw; x++){ const d = Math.round(3*Math.sqrt(1 - (x/pw)*(x/pw))); for(let y=0;y<=d;y++) if((x + y + Math.floor(A.t/400)) % 2 === 0) px(pc + x, GY + y, colorOn() ? ci('#4F9FE0') : 1); }
+  inC('#4F9FE0', () => { for(let i=0;i<2;i++){ const r = 2 + ((A.t*0.008 + i*5) % 9); off(pc - r, GY - 1); px(pc - r, GY - 1 + 0); px(pc + r, GY - 1); } });
   let x = pc, y = GY-1, o = {tongue:true, wag, solid:true}, palX = LW*0.84, palY = GY-1, palO = {face:-1, wag};
   if(k < 0.3){ x = lerp(LW*0.1, pc - S(12), ease(k/0.3)); o.step = STEP(); }
   else if(k < 0.42){ const u = (k-0.3)/0.12; x = lerp(pc - S(12), pc, u); y = GY-1 - Math.round(Math.sin(u*Math.PI)*S(10)); o.tuck = true; }
@@ -2398,9 +2416,11 @@ function parkNap(p, T, wag){
   const k = p/T, tx = Math.round(LW*0.34);
   // a big shade tree behind them: trunk plus a wide leafy canopy above their heads
   const cy = GY - S(29), rx = S(15), ry = S(5);
-  vline(tx, cy + ry, GY-1); vline(tx+1, cy + ry, GY-1);
+  inC('#8A5A32', () => { vline(tx, cy + ry, GY-1); vline(tx+1, cy + ry, GY-1); });
+  PEN = colorOn() ? ci('#4E9A47') : 1;
   for(let a=0;a<48;a++){ const t = a/48*Math.PI*2, w = 1 + 0.12*Math.sin(t*7); px(tx + Math.cos(t)*rx*w, cy + Math.sin(t)*ry*w); }
   for(let y=-ry+2; y<ry-1; y+=2) for(let x=-rx+3; x<rx-2; x+=3) if((x/rx)*(x/rx) + (y/ry)*(y/ry) < 0.7) px(tx + x + (y % 4 ? 1 : 0), cy + y);
+  PEN = 1;
   if(k < 0.2){
     // everyone wanders over
     const u = ease(k/0.2);
@@ -2418,8 +2438,8 @@ function parkNap(p, T, wag){
 function drawReturn(now){
   backdrop(0);
   const rt = now - A.returnStart, lvl = A.returnLevel || 1, wx = Math.round(LW*0.78);
-  vline(wx, GY-S(30), GY-1); hline(wx, LW-1, GY-S(30));
-  vline(wx+S(4), GY-S(18), GY-1); vline(wx+S(13), GY-S(18), GY-1); hline(wx+S(4), wx+S(13), GY-S(18)); px(wx+S(11), GY-S(9));
+  inC('#A0522D', () => { vline(wx, GY-S(30), GY-1); hline(wx, LW-1, GY-S(30));
+  vline(wx+S(4), GY-S(18), GY-1); vline(wx+S(13), GY-S(18), GY-1); hline(wx+S(4), wx+S(13), GY-S(18)); }); px(wx+S(11), GY-S(9), colorOn() ? ci('#F2B630') : 1);
   const wag = Math.sin(now*0.07)*1.4; // tail going wild
   if(rt < 700){ bort(wx - S(12), GY-1, {pose:'sit', wag, tongue:true}); spr(SP.ex, wx - S(12) + S(6), GY - S(36)); return; }
   const k = rt - 700, u = clamp(k/Math.max(1, A.returnUntil - A.returnStart - 700));
@@ -2449,7 +2469,7 @@ function drawParty(now){
   const rt = now - A.partyStart, c = LW*0.5;
   for(let i=0;i<4;i++){ const hy = Math.round(GY - 10 - ((rt*0.012 + i*9) % (GY-12))); spr(SP.heart, Math.round(LW*(0.15 + 0.7*hash(i+5))), hy); }
   // confetti
-  for(let i=0;i<14;i++){ const fx = Math.round(LW*hash(i+40) + Math.sin(rt*0.004 + i)*2), fy = Math.round((rt*0.02*(0.6 + hash(i+60)) + hash(i+80)*LH) % GY); if(fy < GY-1){ px(fx,fy); if(i % 3 === 0) px(fx+1,fy); } }
+  for(let i=0;i<14;i++){ const fx = Math.round(LW*hash(i+40) + Math.sin(rt*0.004 + i)*2), fy = Math.round((rt*0.02*(0.6 + hash(i+60)) + hash(i+80)*LH) % GY); if(fy < GY-1){ const cc = colorOn() ? ci(['#E0483E','#3D7FD0','#F2B630','#3BA56B','#E8609A'][i % 5]) : 1; px(fx,fy,cc); if(i % 3 === 0) px(fx+1,fy,cc); } }
   let x = c, face = 1, y = GY-1;
   const o = {tongue:true};
   if(rt < 700){ y = GY-1 - Math.round(Math.abs(Math.sin(rt*0.009))*S(9)); o.tuck = true; }
@@ -2468,7 +2488,7 @@ function drawEat(now){
   const m = bort(x, GY-1, {down:true});
   const bx = m.x - 1;
   spr(SP.bowl, bx, GY-2);
-  const left = 4 - Math.floor(clamp(rt/2600)*4); if(left > 0 && !down) hline(bx+1, bx+left, GY-3);
+  const left = 4 - Math.floor(clamp(rt/2600)*4); if(left > 0 && !down) inC('#B9864C', () => hline(bx+1, bx+left, GY-3));
   if(rt > 2500) spr(SP.heart, x + 2, GY - S(34));
 }
 function drawPoop(now){
@@ -2482,19 +2502,19 @@ function drawGrave(now){
   spr(SP.stone, x-5, GY-11);
   spr(SP.flower, x-10, GY-4); spr(SP.flower, x+8, GY-4);
   const hy = GY - 26 + (Math.floor(now/600) % 2);
-  hline(x-3, x+3, hy); px(x-4, hy+1); px(x+4, hy+1);
+  inC('#F2B630', () => { hline(x-3, x+3, hy); px(x-4, hy+1); px(x+4, hy+1); });
 }
 function drawGone(now){
   backdrop(0);
   const gx = Math.round(LW*0.42), fy = GY - 7;
-  for(let x=0;x<gx;x+=4) vline(x, fy-1, GY-1);
+  inC('#A0522D', () => { for(let x=0;x<gx;x+=4) vline(x, fy-1, GY-1);
   hline(0, gx, fy); hline(0, gx, fy+3);
   // gate swung open
-  vline(gx, fy-1, GY-1); line(gx, fy, gx+4, fy-5); line(gx, GY-1, gx+4, GY-6); line(gx+4, fy-5, gx+4, GY-6);
+  vline(gx, fy-1, GY-1); line(gx, fy, gx+4, fy-5); line(gx, GY-1, gx+4, GY-6); line(gx+4, fy-5, gx+4, GY-6); });
   spr(SP.bowl, Math.round(LW*0.2), GY-2);
   // paw prints leading off screen, appearing one by one
   const shown = Math.floor(now/450) % 9;
-  for(let i=0;i<shown;i++){ const x = gx + 8 + i*5, y = GY + 2 + (i % 2)*2; px(x,y); px(x+1,y); }
+  inC('#8A5A32', () => { for(let i=0;i<shown;i++){ const x = gx + 8 + i*5, y = GY + 2 + (i % 2)*2; px(x,y); px(x+1,y); } });
   spr(SP.q, gx + 10, GY - 16 + (Math.floor(now/600) % 2));
 }
 function drawKennel(now){
@@ -2502,16 +2522,16 @@ function drawKennel(now){
   const dx = Math.round(LW*0.5), x0 = dx - S(15), x1 = dx + S(15), wall = GY - S(18), peak = GY - S(30), dw = S(6), dh = S(12);
   bort(dx - S(10), GY-1, {pose:'lie', sleep:true});
   for(let y=Math.max(9, peak-S(24));y<GY;y++) for(let x=x0-S(16);x<=x1+3;x++){ const inDoor = x > dx-dw && x < dx+dw && y > GY-dh; if(!inDoor) off(x,y); }
-  vline(x0, wall, GY-1); vline(x1, wall, GY-1);
-  line(x0-3, wall+1, dx, peak); line(dx, peak, x1+3, wall+1); hline(x0-3, x1+3, wall+1);
-  vline(dx-dw, GY-dh+2, GY-1); vline(dx+dw, GY-dh+2, GY-1); hline(dx-dw+2, dx+dw-2, GY-dh); px(dx-dw+1, GY-dh+1); px(dx+dw-1, GY-dh+1);
-  hline(dx-S(3), dx+S(3), GY-S(15));
+  inC('#A0522D', () => { vline(x0, wall, GY-1); vline(x1, wall, GY-1);
+  vline(dx-dw, GY-dh+2, GY-1); vline(dx+dw, GY-dh+2, GY-1); hline(dx-dw+2, dx+dw-2, GY-dh); px(dx-dw+1, GY-dh+1); px(dx+dw-1, GY-dh+1); });
+  inC('#D8473B', () => { line(x0-3, wall+1, dx, peak); line(dx, peak, x1+3, wall+1); hline(x0-3, x1+3, wall+1); });
+  inC('#F2B630', () => hline(dx-S(3), dx+S(3), GY-S(15)));   // name plate
   for(let i=0;i<2;i++){ const ph = ((now*0.0004) + i/2) % 1; spr(SP.z, dx - S(14) - Math.round(ph*5), peak - 2 - Math.round(ph*9)); }   // left of the roof, clear of the hearts
 }
 function drawSleep(now){
   backdrop(0);
   const x = LW*0.5;
-  hline(x-S(14), x+S(16), GY-1); px(x-S(14)-1, GY-2); px(x+S(16)+1, GY-2);
+  inC('#3D7FD0', () => { hline(x-S(14), x+S(16), GY-1); px(x-S(14)-1, GY-2); px(x+S(16)+1, GY-2); });
   bort(x, GY-2, {pose:'lie', sleep:true});
   for(let i=0;i<2;i++){ const ph = ((now*0.0004) + i/2) % 1; spr(SP.z, x + S(12) + Math.round(ph*5), GY - S(20) - Math.round(ph*9)); }
 }
@@ -2557,7 +2577,7 @@ function frame(){
     else if(store.mode === 'free') drawSleep(now);
     else drawSleep(now);
     if(!store.pet.dead){ if(!A.game) seasonLayer(now); careLayer(now); sparkleLayer(now); }
-    if(partying && now - A.partyStart < 600 && Math.floor((now - A.partyStart)/100) % 2 === 0) for(let i=0;i<buf.length;i++) buf[i] ^= 1;
+    if(partying && now - A.partyStart < 600 && Math.floor((now - A.partyStart)/100) % 2 === 0) for(let i=0;i<buf.length;i++) buf[i] = buf[i] ? 0 : 1;
     present();
   }
   if(now - lastUI > 250){ lastUI = now; render(); updateStand(now); }
