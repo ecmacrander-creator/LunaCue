@@ -462,23 +462,28 @@ const SURPRISE_ODDS = 0.2; // 1 in 5 finished activities
 const HAPPY = 12 * 60000;  // happy meter fills every 12 focused minutes (offset from the 10/20/25 milestones)
 const MAX_SAVERS = 2;
 const TRAIT_NAMES = {'ears:up':'Pointy ears','ears:fold':'Floppy ears','ears:one':'One floppy ear','tail:curl':'Curly tail','tail:straight':'Straight tail','tail:stub':'Stub tail',
-  'mark:none':'Plain coat','mark:saddle':'Back patch','mark:eyepatch':'Head patch','mark:spots':'Dalmatian spots','snout:short':'Short snout','snout:long':'Long snout','size:0.9':'Small pup','size:1':'Medium pup','size:1.12':'Big pup'};
+  'mark:none':'Plain coat','mark:saddle':'Back patch','mark:eyepatch':'Head patch','mark:spots':'Dalmatian spots','mark:patches':'Big patches','mark:dark':'Dark coat',
+  'coat:smooth':'Smooth coat','coat:fluffy':'Fluffy coat','coat:curly':'Curly coat','coat:wiry':'Scruffy coat',
+  'snout:short':'Short snout','snout:long':'Long snout','size:0.78':'Tiny pup','size:0.9':'Small pup','size:1':'Medium pup','size:1.12':'Big pup','size:1.25':'Huge pup'};
 const GRACE = 60000; // 60 sec: an accidental swipe-off does not count as leaving
 const GOAL = 30 * 60000;
 const MIN = 60000;
 const RUNAWAY = 5;   // days without finishing an enrichment activity before the pup runs away
 const RESTLESS = 3;  // days before the warning starts
-/* Each new pup gets a slightly different look: 2-3 traits change from the last pup. */
-const LOOK0 = {ears:'up', tail:'curl', mark:'none', snout:'short', size:1};
-const LOOKS = {ears:['up','fold','one'], tail:['curl','straight','stub'], mark:['none','saddle','eyepatch','spots'], snout:['short','long'], size:[0.9,1,1.12]};
+/* Each new pup looks clearly different from the last one: at least 3 traits change, and at least one
+   of the big ones (coat, size, markings) always changes so the difference shows at a glance. */
+const LOOK0 = {ears:'up', tail:'curl', mark:'none', snout:'short', size:1, coat:'smooth'};
+const LOOKS = {ears:['up','fold','one'], tail:['curl','straight','stub'], mark:['none','saddle','eyepatch','spots','patches','dark'], snout:['short','long'], size:[0.78,0.9,1,1.12,1.25], coat:['smooth','fluffy','curly','wiry']};
 function newLook(prev){
   prev = Object.assign({}, LOOK0, prev || {});
-  for(let i=0;i<60;i++){
-    const l = {}; for(const k in LOOKS){ const o = LOOKS[k]; l[k] = o[Math.floor(Math.random()*o.length)]; }
+  const pick = o => o[randInt(o.length)];
+  for(let i=0;i<200;i++){
+    const l = {}; for(const k in LOOKS) l[k] = pick(LOOKS[k]);
     const diff = Object.keys(LOOKS).filter(k => l[k] !== prev[k]).length;
-    if(diff >= 2 && diff <= 3) return l;
+    const big = (l.coat !== prev.coat) + (l.mark !== prev.mark) + (Math.abs(LOOKS.size.indexOf(l.size) - LOOKS.size.indexOf(prev.size)) >= 2);
+    if(diff >= 3 && big >= 2) return l;
   }
-  return Object.assign({}, prev, {ears: prev.ears === 'up' ? 'fold' : 'up', mark: prev.mark === 'none' ? 'saddle' : 'none'});
+  return Object.assign({}, prev, {coat: prev.coat === 'fluffy' ? 'curly' : 'fluffy', mark: prev.mark === 'none' ? 'spots' : 'none', size: prev.size >= 1 ? 0.78 : 1.3});
 }
 const ROMAN = n => { const v = [[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let r = ''; for(const [k,c] of v) while(n >= k){ r += c; n -= k; } return r; };
 
@@ -552,6 +557,12 @@ if(!store.backupId) store.backupId = newId();
 if(!store.goalMin) store.goalMin = 240;
 // Pups from before looks existed: the first Bort keeps the classic look, later pups get a variation.
 if(!store.pet.look) store.pet.look = store.graveyard.length ? newLook(LOOK0) : LOOK0;
+// One time: pups adopted under the old look rules (which barely changed anything) get re-rolled under the new ones.
+if(!store.lookV2){
+  store.lookV2 = 1; const p = store.pet;
+  if(p && !p.buried && !(p.look && p.look.coat) && (p.age || 0) === 0 && (store.kennel || []).length && p.born > Date.parse('2026-12-10'))
+    p.look = newLook(store.kennel[store.kennel.length - 1].look);
+}
 // Pups from before the run-away rule: start from the last finished activity, but never less than 3 days of runway.
 if(!store.pet.lastEnriched){
   let t = store.pet.born || Date.now();
@@ -1182,7 +1193,7 @@ function miniPup(look, wear, locked){
   const sv = {LW, LH, buf, bx:A.bx, bf:A.bf, look:store.pet.look, outfit:outfitOf(store.pet), hop:A.hopStart};
   LW = 60; LH = 54; buf = new Uint8Array(LW*LH); mk.width = LW; mk.height = LH;
   store.pet.look = look; store.pet.outfit = typeof wear === 'string' ? {[slotOf(wear)]:wear} : Object.assign({}, wear || {}); A.hopStart = -1e9;
-  try{ bort(LW*0.36, LH-2, {tongue:false}); }
+  try{ bort(LW*(0.36 + ((look && look.size) || 1) * 0.1 - 0.1), LH-2, {tongue:false}); }
   finally{ store.pet.look = sv.look; store.pet.outfit = sv.outfit; A.hopStart = sv.hop; A.bx = sv.bx; A.bf = sv.bf; }
   const b = buf, w = LW, h = LH;
   if(locked){
@@ -1204,7 +1215,7 @@ function openCollection(){
   $('#colWear').innerHTML = WEAR.map(w => { const ok = got.wear.has(w.id); return tile(miniPup(LOOK0, w.id, !ok), ok || !w.rare ? w.name : '???', ok ? 'Found' : w.season ? 'Holiday drop · '+SEASON_NAMES[w.season] : w.rare ? 'Surprise only' : w.cost ? 'Closet · '+w.cost+' pts' : 'Age '+w.age, !ok); }).join('');
   const allTricks = TRICKS.concat(RARE_TRICKS);
   $('#colTricks').innerHTML = allTricks.map(t => { const ok = got.tricks.has(t); return '<span class="chip '+(ok ? 'on' : 'locked')+'">'+(ok ? t.replace('!','')+' ✓' : '??? · surprise')+'</span>'; }).join('');
-  const keys = Object.keys(TRAIT_NAMES);
+  const keys = Object.keys(TRAIT_NAMES).filter(k => LOOKS[k.split(':')[0]]);
   $('#colLooks').innerHTML = keys.map(k => { const [t, v] = k.split(':'), ok = got.traits.has(k); const look = Object.assign({}, LOOK0, {[t]: t === 'size' ? parseFloat(v) : v});
     return tile(miniPup(look, null, !ok), ok ? TRAIT_NAMES[k] : '???', ok ? 'Seen' : 'Future pup', !ok); }).join('');
   const total = WEAR.length + allTricks.length + keys.length, have = got.wear.size + got.tricks.size + got.traits.size;
@@ -1378,7 +1389,7 @@ function bortShape(o){
   const oval = (x,y,rx,ry,r) => { if(limbs) return; g.beginPath(); g.ellipse(x,y,rx,ry,r||0,0,Math.PI*2); g.fill(); };
   if(limbs){ BODY.feet = []; BODY.pose = o.pose || 'stand'; BODY.bow = !!o.down && o.pose !== 'sit' && o.pose !== 'lie'; }
   const leg = (x1,y1,x2,y2) => { if(!limbs) return; BODY.feet.push([x2,y2]); g.lineWidth = 3.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke(); };
-  const tail = (x,y,r,len) => { if(!limbs) return; g.save(); g.translate(x,y); g.rotate(r); g.lineWidth = 4.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(0,0);
+  const tail = (x,y,r,len) => { if(!limbs) return; g.save(); g.translate(x,y); g.rotate(r); g.lineWidth = L.coat === 'fluffy' ? 8 : L.coat === 'curly' ? 6.5 : 4.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(0,0);
     if(L.tail === 'straight') g.lineTo(-len*.85,-len*.6);
     else if(L.tail === 'stub') g.lineTo(-len*.3,-len*.3);
     else g.bezierCurveTo(-len*.55,-len*.15,-len*.75,-len*.75,-len*.25,-len);
@@ -1409,8 +1420,10 @@ function bortShape(o){
     head = {x:21 + bow*0.6, y:-37 + bow*2.2, t:(o.down ? 0.35 : 0)};
   }
   if(limbs) return {head, mouth:{x:0,y:0}};
+  coatBody(o, L.coat);
   g.save(); g.translate(head.x, head.y); g.rotate(head.t); g.scale(HS, HS);
   g.beginPath(); g.arc(0,-1,12,0,Math.PI*2); g.fill();
+  coatHead(L.coat, L.snout);
   if(L.snout === 'long') oval(14,5,11,5,0.12); else oval(11,5,7,5.2,0.1);
   const earUp = () => { g.beginPath(); g.moveTo(-5,-8); g.quadraticCurveTo(-8,-28,1,-30); g.quadraticCurveTo(8,-26,7,-18); g.quadraticCurveTo(6,-12,4,-9); g.closePath(); g.fill(); };
   const earFold = () => { g.beginPath(); g.moveTo(-5,-8); g.quadraticCurveTo(-6,-22,2,-24); g.quadraticCurveTo(11,-24,12,-15); g.quadraticCurveTo(6,-15,4,-9); g.closePath(); g.fill(); };
@@ -1423,8 +1436,47 @@ function bortShape(o){
   g.restore();
   return {head, mouth};
 }
+/* Coat texture: tufts added to the silhouette so the outline itself reads fluffy, curly or scruffy. */
+const COAT_PTS = {   // [x, y, outward angle in degrees] along the body edge, per pose
+  stand: [[-20,-28,-110],[-14,-30.5,-95],[-8,-31,-90],[-2,-30.5,-90],[4,-30.5,-90],[10,-30.5,-85],[16,-29,-70],[-24,-23,-160],[-25,-17,170],
+          [-17,-13,100],[-11,-13,90],[-5,-13.5,90],[1,-14,90],[7,-13.5,90],[22,-24,-20],[23,-18,20],[19,-14,60]],
+  sit:   [[-6,-34,-120],[-10,-30,-150],[-13,-24,-170],[-17,-15,-170],[-18,-8,180],[8,-32,-30],[11,-26,0],[12,-19,10]],
+  lie:   [[-16,-19,-100],[-8,-21,-90],[0,-21.5,-90],[8,-21,-90],[16,-19,-80],[-23,-15,-150],[-20,-6,150]]
+};
+function tuft(x, y, deg, coat){
+  const g = mctx, a = deg*Math.PI/180, c = Math.cos(a), s = Math.sin(a), nx = -s, ny = c;
+  if(coat === 'curly'){ g.beginPath(); g.arc(x + c*1.2, y + s*1.2, 3.3, 0, Math.PI*2); g.fill(); return; }
+  const w = coat === 'wiry' ? 1.8 : 3.8, len = coat === 'wiry' ? 3.8 : 8;
+  g.beginPath(); g.moveTo(x - c*1.5 + nx*w, y - s*1.5 + ny*w); g.lineTo(x + c*len, y + s*len); g.lineTo(x - c*1.5 - nx*w, y - s*1.5 - ny*w); g.closePath(); g.fill();
+}
+function coatBody(o, coat){
+  if(!coat || coat === 'smooth') return;
+  const g = mctx, pts = COAT_PTS[o.pose === 'sit' ? 'sit' : o.pose === 'lie' ? 'lie' : 'stand'];
+  g.save(); if(o.down && o.pose !== 'sit' && o.pose !== 'lie'){ g.translate(-20,-20); g.rotate(0.2); g.translate(20,20); }
+  pts.forEach((p, i) => { if(coat === 'wiry' && i % 2) return; tuft(p[0], p[1], p[2], coat); });
+  g.restore();
+}
+function coatHead(coat, snout){
+  if(!coat || coat === 'smooth') return;
+  const g = mctx, at = (deg, r) => [Math.cos(deg*Math.PI/180)*r, -1 + Math.sin(deg*Math.PI/180)*r];
+  if(coat === 'fluffy') [95,125,155,185].forEach(d => { const [x,y] = at(d, 11); tuft(x, y, d, coat); });   // cheek ruff
+  else if(coat === 'curly') [190,215,240,265,290,315,140,165].forEach(d => { const [x,y] = at(d, 11); tuft(x, y, d, coat); });   // poodle top-knot
+  else {   // scruffy: beard under the snout and a bushy brow
+    const sx = snout === 'long' ? 14 : 11;
+    g.beginPath(); g.moveTo(sx-6, 8); g.lineTo(sx+8, 8); g.lineTo(sx+5, 15); g.lineTo(sx+1, 11.5); g.lineTo(sx-3, 15); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(1,-6.5); g.lineTo(10,-8); g.lineTo(4,-11.5); g.closePath(); g.fill();
+    [200,250].forEach(d => { const [x,y] = at(d, 11); tuft(x, y, d, coat); });
+  }
+}
 function bortMarks(o){
   const L = petLook(), g = mctx;
+  if(L.mark === 'dark') return;
+  if(L.mark === 'patches'){
+    // big pinto patches, kept inside the body edge
+    const blobs = o.pose === 'lie' ? [[-12,-12,6,4.5],[8,-13,5,4]] : o.pose === 'sit' ? [[-3,-26,5,6.5],[-9,-10,5,4]] : [[-13,-22,6.5,5],[7,-22,5,5.5]];
+    for(const [x,y,rx,ry] of blobs){ g.beginPath(); g.ellipse(x,y,rx,ry,0.3,0,Math.PI*2); g.fill(); }
+    return;
+  }
   if(L.mark === 'spots'){
     // Dalmatian: a few round spots kept inside the body so they never merge with the outline
     const pts = o.pose === 'lie' ? [[-16,-12],[-9,-16],[-4,-10],[3,-15],[9,-10],[15,-14]]
@@ -1630,11 +1682,11 @@ function bort(cx, foot, o){
   A.bx = cx; A.bf = foot;
   const g = mctx;
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH); g.fillStyle = '#000'; g.strokeStyle = '#000';
-  bortBase(cx, foot, o); const info = bortShape(o);
+  bortBase(cx, foot, o); const info = bortShape(o), darkCoat = petLook().mark === 'dark';
   const x0 = Math.max(1, Math.round(cx) - 40), x1 = Math.min(LW-2, Math.round(cx) + 40), y0 = Math.max(0, Math.round(foot) - 58), y1 = Math.min(LH-2, Math.round(foot) + 6);
   let d = g.getImageData(0,0,LW,LH).data;
   const inside = i => d[i*4+3] > 110;
-  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(!inside(i)) continue; if(o.fill || !inside(i-1) || !inside(i+1) || !inside(i-LW) || !inside(i+LW)) buf[i] = 1; else if(o.solid) buf[i] = 0; }
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(!inside(i)) continue; if(o.fill || darkCoat || !inside(i-1) || !inside(i+1) || !inside(i-LW) || !inside(i+LW)) buf[i] = 1; else if(o.solid) buf[i] = 0; }
   const body = d;
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH);
   bortBase(cx, foot, o); bortShape(Object.assign({}, o, {_limbs:1}));
