@@ -1100,8 +1100,8 @@ function layToRest(){
 function adopt(){
   const nm = ($('#adoptName').value || '').trim().slice(0,16) || 'Bort';
   const last = store.pet.buried ? store.graveyard[store.graveyard.length - 1] : store.pet;
-  if(!store.pet.buried){ if(!canAdoptMore() || !canSwap()) { closeSheet('#adopt'); return; } kennelIn(store.pet); }
-  store.pet = newPet(nm, newLook(last && last.look)); PUP = nm; lastSync = ''; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
+  if(!store.pet.buried){ if(!canAdoptMore() || !canSwap()) { closeSheet('#adopt'); showToast(canAdoptMore() ? 'Finish the game first, then you can adopt.' : 'No open spot yet. Earn more full days.'); return; } kennelIn(store.pet); }
+  store.pet = newPet(nm, newLook(last && last.look)); PUP = nm; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
   showToast('Welcome home, '+nm+'.');
 }
 /* ---------- kennel: more dogs, earned with full days; dogs in the kennel are fully paused ---------- */
@@ -1110,7 +1110,7 @@ const fullDays = () => Object.keys(store.days).filter(k => dayComplete(store.day
 const dogSlots = () => 1 + DOG_UNLOCKS.filter(n => fullDays() >= n).length;
 const dogsOwned = () => store.kennel.length + (store.pet.buried ? 0 : 1);
 const canAdoptMore = () => dogsOwned() < dogSlots();
-const canSwap = () => store.mode !== 'playing' && store.mode !== 'free' && !A.game && Date.now() >= A.playUntil;
+const canSwap = () => !A.game;   // swapping or adopting is fine mid-day; only blocked while a mini-game is running
 function nextDogText(){
   const fd = fullDays(), next = DOG_UNLOCKS.find(n => n > fd);
   if(canAdoptMore()) return 'You have an open spot. Adopt a new puppy any time.';
@@ -1133,7 +1133,7 @@ function makeMain(i){
   if(!store.pet.buried && !canSwap()) return;
   const pt = kennelOut(i);
   if(!store.pet.buried) kennelIn(store.pet);
-  store.pet = pt; PUP = pt.name; lastSync = ''; A.t = 0; save(); closeSheet('#kennel'); render();
+  store.pet = pt; PUP = pt.name; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#kennel'); render();
   showToast(pt.name+' is out of the kennel and ready to play.');
 }
 const esc = t => String(t).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
@@ -1145,7 +1145,7 @@ function openKennel(pick){
   $('#kenNote').textContent = buried ? 'Choose who comes out of the kennel next.'
     : store.kennel.length ? 'Dogs in the kennel are paused: no hunger, no aging, no running away. Only your main dog earns dog years.'
     : 'Earn more dogs with full days. Dogs in the kennel are paused: no hunger, no aging, no running away.';
-  if(!buried && !swapOk && store.kennel.length) $('#kenNote').textContent += ' Swap dogs between focus sessions.';
+  if(!buried && !swapOk) $('#kenNote').textContent += ' Finish the game first, then you can swap or adopt.';
   $('#kenNext').textContent = nextDogText();
   $('#kenAdopt').hidden = !canAdoptMore();
   $('#kenClose').hidden = buried;
@@ -2581,7 +2581,7 @@ $('#openGraves').addEventListener('click', openGraves);
 $('#openKennel').addEventListener('click', () => openKennel(false));
 $('#kenClose').addEventListener('click', () => closeSheet('#kennel'));
 $('#kenAdopt').addEventListener('click', () => {
-  if(!store.pet.buried && !canSwap()){ showToast('Adopt between focus sessions.'); return; }
+  if(!store.pet.buried && !canSwap()){ $('#kenNote').textContent = 'Finish the game first, then you can adopt.'; return; }
   closeSheet('#kennel');
   openAdopt(store.pet.buried ? 'A new puppy is waiting for a home. Each pup looks a little different.' : 'A new puppy is waiting for a home. '+PUP+' will nap in the kennel, paused, until you swap back.');
 });
