@@ -167,6 +167,30 @@ body.dim .paws{visibility:hidden}
 .kdog b{font-size:.85rem;line-height:1.15;overflow-wrap:anywhere}
 .kdog small{font-size:.7rem;color:var(--muted);font-weight:700}
 .kdog .btn{width:100%;padding:8px 6px;font-size:.78rem}
+.kdog .krow{display:flex;gap:6px;width:100%}
+.kdog .kimg{all:unset;display:block;width:100%;cursor:pointer;border-radius:8px}
+.kdog .kimg:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.badge{display:inline-block;background:var(--accent);color:var(--accent-ink);font-family:var(--font-display);font-size:.6rem;padding:3px 6px;border-radius:8px;letter-spacing:.04em}
+.visitbar{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1.5px solid var(--accent);border-radius:16px;padding:10px}
+.visitbar .vt{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--font-display);font-size:.8rem}
+.vh{color:#E8609A;letter-spacing:.12em;font-size:1rem}
+.gift{font-weight:800}
+.giftbox{font-size:76px;line-height:1;background:none;border:0;display:block;margin:12px auto 4px;cursor:pointer;padding:0;font-family:inherit}
+.giftbox.shake{animation:shake .7s}
+.giftbox.reveal{animation:boxpop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes shake{0%,100%{transform:rotate(0)}15%{transform:rotate(-14deg)}35%{transform:rotate(12deg)}55%{transform:rotate(-9deg)}75%{transform:rotate(6deg)}}
+@keyframes boxpop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+.boxresult{text-align:center;font-weight:800;font-size:1rem;margin:0 0 6px}
+.trophies{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.trophy{border:1.5px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:2px;background:var(--bg);min-width:0}
+.trophy i{font-style:normal;font-size:1.5rem;line-height:1.2}
+.trophy b{font-family:var(--font-display);font-size:.95rem;font-variant-numeric:tabular-nums}
+.trophy span{font-weight:800;font-size:.76rem;line-height:1.2}
+.trophy small{color:var(--muted);font-weight:700;font-size:.68rem}
+.trophy.empty{opacity:.5}
+.dchead{display:flex;gap:12px;align-items:center}
+.dchead img{width:96px;border-radius:12px;image-rendering:pixelated;background:var(--lcd)}
+.shopitem i{font-style:normal;font-size:2rem;line-height:1.3}
 label{display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:.9rem}
 input{font:inherit;font-weight:700;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .outfit{display:flex;gap:12px;align-items:center;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:8px}
@@ -225,7 +249,7 @@ body.pocketed .dimclock{bottom:auto}
 <div class="app">
   <header>
     <div><h1>SitStay</h1><div class="date" id="today"></div></div>
-    <div class="top"><button class="link" id="pocketBtn" hidden>Pocket lock</button> <button class="link" id="standBtn">Stand mode</button> <button class="link" id="openMenu" aria-haspopup="dialog">Menu</button></div>
+    <div class="top"><button class="link" id="pocketBtn" hidden>Pocket lock</button> <button class="link" id="standBtn">Stand mode</button> <button class="link gift" id="boxBtn" hidden aria-haspopup="dialog">🎁</button> <button class="link" id="openMenu" aria-haspopup="dialog">Menu</button></div>
   </header>
 
   <div class="shell">
@@ -236,6 +260,10 @@ body.pocketed .dimclock{bottom:auto}
     </div>
     <div class="standbar" id="standBar"><b id="standClock">0:00</b><span id="standSub"></span><button class="link" id="standExit">Exit stand mode</button></div>
     <div class="brand"><span id="brand">BORT</span><span class="paws" id="paws" role="img"></span></div>
+  </div>
+  <div class="visitbar" id="visitBar" hidden>
+    <div class="vt"><span id="visitName">Visiting</span><span class="vh" id="visitHearts" aria-label="Visit hearts"></span></div>
+    <div class="care"><button class="btn small" id="vPet">Pet</button><button class="btn small" id="vTreat">Treat</button><button class="btn small" id="vBrush">Brush</button><button class="btn small primary" id="vDone">Done</button></div>
   </div>
   <p class="status" id="status"></p>
 
@@ -358,6 +386,8 @@ body.pocketed .dimclock{bottom:auto}
       <button class="btn" id="openCloset">Closet</button>
       <button class="btn" id="openCol">Collection</button>
       <button class="btn" id="openKennel">Kennel</button>
+      <button class="btn" id="openShop">Shop</button>
+      <button class="btn" id="openTrophies">Trophies</button>
       <button class="btn" id="openGraves">Graveyard</button>
       <button class="btn" id="openSettings">Settings</button>
       <button class="btn" id="openStats">Share stats with Claude</button>
@@ -405,6 +435,56 @@ body.pocketed .dimclock{bottom:auto}
     <div class="kennel" id="kenList"></div>
     <p class="note" id="kenNext"></p>
     <div class="actions"><button class="btn" id="kenAdopt" hidden>Adopt a new puppy</button><button class="btn primary" id="kenClose">Done</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="pickDog" hidden>
+  <div class="card" role="dialog" aria-labelledby="pickTitle">
+    <h2 id="pickTitle">Who's working with you today?</h2>
+    <p class="note">Only today's dog can earn a dog year. Once you start, they stay out until tomorrow. You can still visit the others between sessions.</p>
+    <div class="kennel" id="pickList"></div>
+    <div class="actions"><button class="btn" id="pickCancel">Not yet</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="dogCard" hidden>
+  <div class="card" role="dialog" aria-labelledby="dcName">
+    <div class="dchead"><img id="dcImg" alt=""><div><h2 id="dcName"></h2><p class="note" id="dcSub"></p></div></div>
+    <dl class="rows" id="dcRows"></dl>
+    <p class="note" id="dcNote"></p>
+    <div class="actions"><button class="btn primary" id="dcDone">Done</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="boxSheet" hidden>
+  <div class="card" role="dialog" aria-labelledby="boxTitle">
+    <h2 id="boxTitle">Mystery box</h2>
+    <p class="note" id="boxWhy"></p>
+    <button class="giftbox" id="boxOpen" aria-label="Open the mystery box">🎁</button>
+    <p class="boxresult" id="boxResult">Tap the box to open it.</p>
+    <div class="actions"><button class="btn" id="boxLater">Save for later</button><button class="btn primary" id="boxNext" hidden>Open the next one</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="shop" hidden>
+  <div class="card" role="dialog" aria-labelledby="shopTitle">
+    <div class="colhead"><h2 id="shopTitle">Shop</h2><b id="shopBank">0 pts</b></div>
+    <p class="note">Spend Good dog points here. Outfits are in the Closet.</p>
+    <p class="sub">Yard decor</p>
+    <p class="note">Shows up in the yard while your dog naps. Tap something you own to hide or show it.</p>
+    <div class="tiles" id="decorList"></div>
+    <p class="sub">Adoption papers</p>
+    <div class="tiles" id="papersList"></div>
+    <div class="actions"><button class="btn" id="shopCloset">Open Closet</button><button class="btn primary" id="shopDone">Done</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="trophySheet" hidden>
+  <div class="card" role="dialog" aria-labelledby="trophyTitle">
+    <h2 id="trophyTitle">Trophy shelf</h2>
+    <p class="note" id="trophyWeek"></p>
+    <div class="trophies" id="trophyList"></div>
+    <div class="actions"><button class="btn primary" id="trophyDone">Done</button></div>
   </div>
 </div>
 
@@ -509,7 +589,8 @@ const ACTS = {
   mud:       {name:'Mud roll',        unit:['roll','rolls'],     T:7000, draw:drawMud},
   tiktok:    {name:'TikTok dance',    unit:['move','moves'],     T:3600, draw:drawTikTok},
   squirrel:  {name:'Squirrel watch',  unit:['squirrel','squirrels'], T:6500, draw:drawSquirrel},
-  sprinkler: {name:'Sprinkler',       unit:['splash','splashes'], T:4400, draw:drawSprinkler}
+  sprinkler: {name:'Sprinkler',       unit:['splash','splashes'], T:4400, draw:drawSprinkler},
+  goldbone:  {name:'Golden bone hunt', unit:['gold bone','gold bones'], T:7000, draw:drawGold, secret:true}   // unlocked by the golden bone in a mystery box
 };
 const YOGA = ['Downward dog','Upward dog',"Child's pose",'Tree pose','Savasana'];
 const TRICKS = ['Sit!','Spin!','High five!','Roll over!','Jump!','Shake!','Play dead!'];
@@ -519,7 +600,7 @@ const TRICKS = ['Sit!','Spin!','High five!','Roll over!','Jump!','Shake!','Play 
    New activities join the current cycle automatically; a fresh cycle also avoids yesterday's three. */
 const randInt = n => { try{ const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }catch(e){ return Math.floor(Math.random()*n); } };
 function drawActs(){
-  const all = Object.keys(ACTS), last = store.lastActs || [];
+  const all = Object.keys(ACTS).filter(a => !ACTS[a].secret || store.goldBone), last = store.lastActs || [];
   let used = (store.actUsed || []).filter(a => ACTS[a]);
   const picks = [];
   while(picks.length < 3){
@@ -542,7 +623,7 @@ function takeActs(){ const a = nextActs(); store.nextActs = null; return a; }
 const between = (a,b) => (a + Math.random()*(b-a)) * MIN;
 
 /* ---------- storage ---------- */
-function newPet(name, look){ const now = Date.now(); return {name:name, born:now, age:0, lastAgedKey:null, lastFed:now, lastEnriched:now, vetLeft:3, dead:false, diedAt:0, look:look || LOOK0}; }
+function newPet(name, look){ const now = Date.now(); return {id:newId(), statsSince:now, name:name, born:now, age:0, lastAgedKey:null, lastFed:now, lastEnriched:now, vetLeft:3, dead:false, diedAt:0, look:look || LOOK0}; }
 function newId(){ try{ return crypto.randomUUID(); }catch(e){ return 'x'.repeat(8).replace(/x/g, () => Math.random().toString(36).slice(2,6)); } }
 function blank(){ return {days:{}, mode:'idle', day:null, lastTick:0, hiddenAt:0, activity:null, pet:newPet('Bort'), kennel:[], graveyard:[], goalMin:240, freeStart:0, backupId:newId(), lastBackup:0}; }
 function load(){ try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.days) return Object.assign(blank(), s); }catch(e){} return blank(); }
@@ -553,6 +634,152 @@ if(!store.actUsed){ const t = store.days[keyOf(new Date())]; store.actUsed = t ?
 /* v2 economy (Nov 23): prices went up and the history seed is gone, so the balance restarts at 0. Items already bought stay. */
 if(store.econ !== 2){ store.bank = 0; store.owned = store.owned || []; store.econ = 2; }
 function earn(n){ store.bank = (store.bank || 0) + n; }
+
+/* ---------- Dog of the Day, kennel visits, hour bonuses, records, mystery boxes ---------- */
+const GOODBOY = 60*60000, BESTINSHOW = 90*60000, GOODBOY_PTS = 15, BEST_PTS = 25;
+const VISIT_PTS = 1;   // per pet / treat / brush, once each per dog per day
+const PAPERS = [500, 800, 1200, 1600];   // adoption papers: buy a dog spot early
+const DECOR = [{id:'flowers', name:'Flower pot', cost:150, icon:'🌷'}, {id:'mailbox', name:'Mailbox', cost:175, icon:'📫'},
+  {id:'bed', name:'Cozy bed', cost:200, icon:'🛏️'}, {id:'toys', name:'Toy pile', cost:250, icon:'🧸'}, {id:'flag', name:'Dog house flag', cost:120, icon:'🚩'}];
+const RECORD_MIN = 30*60000;   // a record only gets a party if the old one was at least this big
+function petId(p){ if(p && !p.id) p.id = newId(); return p ? p.id : null; }
+const livingDogs = () => (store.pet && !store.pet.buried && !store.pet.dead ? [store.pet] : []).concat(store.kennel || []);
+// Today's dog is locked in once the day starts, so only that dog can earn today's dog year.
+function dayLocked(){ const d = store.days[todayKey()]; return !!(d && d.startedAt) && !store.pet.buried && !store.pet.dead; }
+const needPick = () => !store.pet.buried && !store.pet.dead && (store.kennel || []).length > 0 && !dayLocked();
+function weekOf(k){ const dt = new Date(k+'T12:00:00'); dt.setDate(dt.getDate() - (dt.getDay()+6)%7); return keyOf(dt); }   // Monday
+function weekKeys(wk){ const out = [], dt = new Date(wk+'T12:00:00'); for(let i=0;i<7;i++){ out.push(keyOf(dt)); dt.setDate(dt.getDate()+1); } return out; }
+const weekFull = wk => weekKeys(wk).filter(k => dayComplete(store.days[k])).length;
+const hasDecor = id => (store.decor || []).includes(id) && !(store.decorOff || []).includes(id);
+function initRecords(){
+  store.trophy = Object.assign({perfect:0, pack:0, goodBoy:0, best:0, boxes:0, records:0}, store.trophy || {});
+  store.boxes = store.boxes || []; store.wkAwards = store.wkAwards || {};
+  livingDogs().concat(store.graveyard || []).forEach(p => { petId(p); if(!p.statsSince) p.statsSince = p.born && p.born > Date.now() - DAY ? p.born : Date.now(); });
+  if(store.rec) return;
+  // seed records from history (today excluded, so today can still beat them)
+  const tk = todayKey(), cw = weekOf(tk), r = {dayMs:0, dayKey:null, stretch:0, stretchKey:null, week:0, weekKey:null};
+  Object.keys(store.days).forEach(k => { if(k === tk) return; const d = store.days[k];
+    if((d.focusMs || 0) > r.dayMs){ r.dayMs = d.focusMs; r.dayKey = k; }
+    if((d.longestMs || 0) > r.stretch){ r.stretch = d.longestMs; r.stretchKey = k; } });
+  new Set(Object.keys(store.days).map(weekOf)).forEach(w => { if(w === cw) return; const n = weekFull(w); if(n > r.week){ r.week = n; r.weekKey = w; } });
+  store.rec = r;
+}
+// Keep bursts from stepping on each other: run after any party that's on screen.
+const afterParty = fn => setTimeout(fn, Math.max(300, A.partyUntil - Date.now() + 700));
+function wakeFor(now, ms){ if(dimmed){ setDim(false); lastTouch = now - DIM_AFTER + ms + 3000; } }
+function giveBox(why){
+  store.boxes.push({why, at:Date.now()}); save(); render();
+  setTimeout(() => showToast('🎁 Mystery box: '+why+'. Tap the gift up top to open it.'), 3800);
+}
+function recordHit(label, value){
+  store.trophy.records++; save();
+  afterParty(() => { const now = Date.now(); wakeFor(now, 4000); A.hopStart = now; A.sparkUntil = now + 2400; beep(SFX.best); buzz([60,40,60,40,200]); showBurst('Record!', label+' · '+value, 3600); giveBox('new record, '+label.toLowerCase()); });
+}
+function checkRecords(d){
+  const r = store.rec, tk = todayKey();
+  if(d.focusMs > r.dayMs){ const beat = r.dayKey !== tk && r.dayMs >= RECORD_MIN; r.dayMs = d.focusMs; r.dayKey = tk; if(beat && !d.recDay){ d.recDay = true; recordHit('Most focus in a day', fmt(d.focusMs)); } }
+  if(d.longestMs > r.stretch){ const beat = r.stretchKey !== tk && r.stretch >= RECORD_MIN; r.stretch = d.longestMs; r.stretchKey = tk; if(beat && !d.recStretch){ d.recStretch = true; recordHit('Longest stretch', fmt(d.longestMs)); } }
+}
+// Called when a day becomes complete: weekly record, Perfect week (Mon to Fri all done).
+function checkWeek(){
+  const r = store.rec, wk = weekOf(todayKey()), n = weekFull(wk), aw = store.wkAwards[wk] = store.wkAwards[wk] || {};
+  if(n > r.week){ const beat = r.weekKey !== wk && r.week > 0; r.week = n; r.weekKey = wk; if(beat) recordHit('Most full days in a week', n+' of 7'); }
+  if(!aw.perfect && weekKeys(wk).slice(0,5).every(k => dayComplete(store.days[k]))){
+    aw.perfect = true; store.trophy.perfect++; save();
+    afterParty(() => { beep(SFX.best); showBurst('Perfect week!', 'Monday to Friday, all done', 3400); giveBox('Perfect week'); });
+  }
+}
+// Pack week: with 2+ dogs, every dog got a focus day or a visit this week. Ends with a group walk.
+function checkPack(){
+  const dogs = livingDogs(); if(dogs.length < 2) return;
+  const wk = weekOf(todayKey()), aw = store.wkAwards[wk] = store.wkAwards[wk] || {};
+  if(aw.pack || !dogs.every(p => (p.lastWorkKey || '') >= wk || (p.lastVisitKey || '') >= wk)) return;
+  aw.pack = true; store.trophy.pack++; save();
+  afterParty(() => { const now = Date.now(); wakeFor(now, 7000); A.visit = null; A.packStart = now; A.packUntil = now + 7500; beep(SFX.win); showBurst('Pack week!', 'Every dog got time with you', 3400); giveBox('Pack week'); render(); });
+}
+// 60 and 90 straight minutes: bonus points, and Best in Show also earns a ribbon and a mystery box.
+function hourBonus(d, a, b, now){
+  [[GOODBOY, 'Good Boy bonus', GOODBOY_PTS, 'goodBoy'], [BESTINSHOW, 'Best in Show!', BEST_PTS, 'best']].forEach(([ms, label, pts, k]) => {
+    if(a >= ms || b < ms) return;
+    const pt = store.pet; earn(pts); d[k] = (d[k] || 0) + 1; store.trophy[k]++;
+    if(k === 'best') pt.ribbons = (pt.ribbons || 0) + 1; else pt.goodBoys = (pt.goodBoys || 0) + 1;
+    save();
+    afterParty(() => { const t = Date.now(); wakeFor(t, PARTY); A.partyStart = t; A.partyUntil = t + PARTY; beep(SFX.win); buzz([90,50,90,50,260]); showBurst('', label, PARTY - 400, pts);
+      setTimeout(() => showToast(k === 'best' ? pt.name+' won a Best in Show ribbon 🎀 for 90 straight minutes.' : '60 straight minutes. '+pt.name+' is a very good dog.'), 2200);
+      if(k === 'best') setTimeout(() => giveBox('Best in Show'), 1200); });
+  });
+}
+/* Mystery box: mostly points, sometimes a rare find or a streak saver, very rarely the golden bone. */
+function rollBox(){
+  const pt = store.pet && !store.pet.buried ? store.pet : (store.kennel || [])[0], r = Math.random();
+  if(r < 0.07 && !store.goldBone){ store.goldBone = true; store.actUsed = (store.actUsed || []).filter(a => a !== 'goldbone');
+    return {icon:'🦴', text:'THE GOLDEN BONE! A secret activity, Golden bone hunt, can now show up in your daily picks.'}; }
+  if(r < 0.22 && pt){ pt.rare = pt.rare || []; const pool = WEAR.filter(w => w.rare && !w.season && !pt.rare.includes(w.id));
+    if(pool.length){ const w = pool[randInt(pool.length)]; pt.rare.push(w.id); return {icon:'✨', text:'Rare find for '+pt.name+': '+w.name+'. Put it on in the Closet.'}; } }
+  if(r < 0.34 && (store.savers || 0) < MAX_SAVERS){ store.savers = (store.savers || 0) + 1; return {icon:'🛟', text:'A streak saver. It covers one missed day.'}; }
+  const n = [15,20,20,25,30,40,50][randInt(7)]; earn(n); return {icon:'⭐', text:'+'+n+' Good dog points.'};
+}
+let boxBusy = false;
+function openBoxSheet(){
+  if(!store.boxes.length) return;
+  const b = store.boxes[0], el = $('#boxOpen');
+  $('#boxWhy').textContent = 'Earned for: '+b.why+'.'+(store.boxes.length > 1 ? ' '+store.boxes.length+' boxes waiting.' : '');
+  el.textContent = '🎁'; el.className = 'giftbox'; el.disabled = false; $('#boxResult').textContent = 'Tap the box to open it.';
+  $('#boxNext').hidden = true; $('#boxLater').textContent = 'Save for later'; boxBusy = false;
+  openSheet('#boxSheet');
+}
+function openBox(){
+  if(boxBusy || !store.boxes.length) return; boxBusy = true;
+  const el = $('#boxOpen'); el.classList.add('shake'); beep(SFX.tick); buzz([30,40,30,40,30]);
+  setTimeout(() => {
+    store.boxes.shift(); store.trophy.boxes++; const res = rollBox(); save();
+    el.classList.remove('shake'); void el.offsetWidth; el.textContent = res.icon; el.classList.add('reveal'); el.disabled = true;
+    $('#boxResult').textContent = res.text; beep(res.icon === '🦴' ? SFX.best : SFX.surprise); buzz([40,30,120]);
+    $('#boxLater').textContent = 'Done'; $('#boxNext').hidden = !store.boxes.length; render();
+  }, 750);
+}
+/* Kennel visits: between sessions only. Hearts and a point per kind of care, once each per dog per day. */
+const VISITS = {pet:{ms:2600, line:n => n+' leans right into the pets.'}, treat:{ms:2000, line:n => n+' caught the treat!'}, brush:{ms:2800, line:n => n+' looks extremely fancy now.'}};
+const visitOk = () => store.mode !== 'playing' && !A.game && !store.pet.dead;
+function visitHearts(pt){ return pt.visitDay === todayKey() ? Object.keys(pt.visitDone || {}).length : 0; }
+function visitStart(i){
+  if(!visitOk() || !store.kennel[i]) return;
+  A.visit = {i, kind:null, start:Date.now(), until:0, last:Date.now()}; A.visitMsg = ''; A.playUntil = 0; A.wanderUntil = 0;
+  closeSheet('#kennel'); closeSheet('#dogCard'); dirty = true; render();
+}
+function visitDo(kind){
+  const v = A.visit, pt = v && store.kennel[v.i]; if(!pt){ visitEnd(); return; }
+  const now = Date.now(); if(now < v.until) return;
+  v.kind = kind; v.start = now; v.until = now + VISITS[kind].ms; v.last = now;
+  const tk = todayKey(); if(pt.visitDay !== tk){ pt.visitDay = tk; pt.visitDone = {}; }
+  let msg = VISITS[kind].line(pt.name);
+  if(!pt.visitDone[kind]){
+    if(!Object.keys(pt.visitDone).length) pt.visits = (pt.visits || 0) + 1;
+    pt.visitDone[kind] = true; pt.lastVisitKey = tk; earn(VISIT_PTS); msg += ' +'+VISIT_PTS+' pt';
+    setTimeout(() => beep(SFX.tick), 400); setTimeout(checkPack, 1500);
+  }
+  buzz(30); A.visitMsg = msg; save(); dirty = true; render();
+}
+function visitEnd(){ if(!A.visit) return; A.visit = null; A.visitMsg = ''; dirty = true; render(); }
+// Draw any of your dogs (kennel dogs included) with their own look and outfit.
+function drawDogAt(pt, x, y, o, mul){
+  const sv = {look:store.pet.look, outfit:store.pet.outfit, hop:A.hopStart, bx:A.bx, bf:A.bf};
+  store.pet.look = Object.assign({}, LOOK0, pt.look); if(mul) store.pet.look.size = (store.pet.look.size || 1) * mul; store.pet.outfit = Object.assign({}, outfitOf(pt)); A.hopStart = -1e9;
+  try{ return bort(x, y, o || {}); } finally{ store.pet.look = sv.look; store.pet.outfit = sv.outfit; A.hopStart = sv.hop; A.bx = sv.bx; A.bf = sv.bf; }
+}
+// The "It's my turn!" dog: whoever has gone longest without a focus day.
+function turnDog(){
+  const dogs = livingDogs(); if(dogs.length < 2) return null;
+  const ks = dogs.map(p => p.lastWorkKey || ''), lo = ks.reduce((a,b) => b < a ? b : a);
+  return ks.every(k => k === lo) ? null : dogs[ks.indexOf(lo)];
+}
+function favAct(pt){ const a = pt.acts || {}; let best = null; Object.keys(a).forEach(k => { if(ACTS[k] && (!best || a[k] > a[best])) best = k; }); return best; }
+// Mark the dog working today: counts focus days per dog and feeds Pack week.
+function markDog(){
+  const d = day(), tk = todayKey(), pt = store.pet; if(pt.buried || pt.dead) return;
+  d.dog = petId(pt); if(pt.lastWorkKey !== tk){ pt.workDays = (pt.workDays || 0) + 1; pt.lastWorkKey = tk; }
+  A.visit = null; setTimeout(checkPack, 2500);
+}
 const owns = (pt, w) => w.cost ? (store.owned || []).includes(w.id) : w.rare ? (pt.rare || []).includes(w.id) : (pt.age || 0) >= w.age;
 if(!store.backupId) store.backupId = newId();
 if(!store.goalMin) store.goalMin = 240;
@@ -804,6 +1031,8 @@ function tick(now){
     if(dt > GRACE) registerAway(dt, now);
     else {
       d.focusMs += dt; d.streakMs += dt; if(d.streakMs > d.longestMs) d.longestMs = d.streakMs;
+      store.pet.focusMs = (store.pet.focusMs || 0) + dt;
+      hourBonus(d, d.streakMs - dt, d.streakMs, now); checkRecords(d);
       const dn = Math.floor(d.focusMs/HAPPY); if(dn > d.dances){ d.dances = dn; dance(now); }
       const before = d.actMs[a] || 0;
       d.actMs[a] = before + dt;
@@ -816,7 +1045,9 @@ function tick(now){
       }
       if(!d.done[a] && d.actMs[a] >= GOAL){
         d.done[a] = true; earn(ACT_BANK); store.pet.lastEnriched = now; A.partyStart = now; A.partyUntil = now + PARTY;
+        store.pet.acts = store.pet.acts || {}; store.pet.acts[a] = (store.pet.acts[a] || 0) + 1;
         const left = d.acts.filter(x => !d.done[x]).length;
+        if(!left) setTimeout(checkWeek, 0);
         // If the screen is dimmed, brighten long enough to see the whole celebration, then dim again.
         if(dimmed){ setDim(false); lastTouch = now - DIM_AFTER + PARTY + 3000; }
         celebrate(a, left);
@@ -849,17 +1080,17 @@ window.addEventListener('pagehide', () => { if(store.mode === 'playing') store.h
 function startDay(){
   if(store.pet.dead){ openDead(); return; }
   const d = day(); store.day = todayKey(); store.mode = 'playing';
-  if(!d.startedAt){ d.startedAt = Date.now(); d.hungry = true; greet(10*MIN, Date.now()); showToast('Good morning! '+PUP+' wants breakfast. Tap Feed.'); }
+  if(!d.startedAt){ d.startedAt = Date.now(); d.hungry = true; greet(10*MIN, Date.now()); showToast((store.kennel.length ? PUP+" is today's dog. " : 'Good morning! ')+PUP+' wants breakfast. Tap Feed.'); }
   else if(sinceFun(Date.now()) >= RESTLESS*DAY) showToast(PUP+' is restless. Finish an activity today.');
   d.sessions = (d.sessions || 0) + 1;
-  A.playUntil = 0; A.game = null; A.wanderUntil = 0; d.ended = false; store.lastTick = Date.now(); currentAct(); A.t = 0; A.lastCycle = 0; requestWake(); save(); render();
+  markDog(); A.playUntil = 0; A.game = null; A.wanderUntil = 0; d.ended = false; store.lastTick = Date.now(); currentAct(); A.t = 0; A.lastCycle = 0; requestWake(); save(); render();
 }
 function takeBreak(){
   if(store.mode === 'free') ping('free', 0, '');
   const d = day(); d.streakMs = 0; resetProgress(d); store.mode = 'break'; releaseWake(); ping('away', 0, ''); save(); render();
   showToast('Focus session ended. Unfinished activities start over next session.');
 }
-function backToWork(){ A.playUntil = 0; A.game = null; A.wanderUntil = 0; const d = day(); d.sessions = (d.sessions || 0) + 1; store.mode = 'playing'; store.lastTick = Date.now(); requestWake(); save(); render(); }
+function backToWork(){ markDog(); A.playUntil = 0; A.game = null; A.wanderUntil = 0; const d = day(); d.sessions = (d.sessions || 0) + 1; store.mode = 'playing'; store.lastTick = Date.now(); requestWake(); save(); render(); }
 function startFree(){
   const d = day(); if(store.mode !== 'playing' || d.freeUsed) return;
   d.freeUsed = true; store.mode = 'free'; store.freeStart = Date.now(); releaseWake();
@@ -873,9 +1104,9 @@ function endFree(now, returning){
   requestWake(); save(); render();
 }
 function endDay(){ if(store.mode === 'free') ping('free', 0, ''); ping('away', 0, ''); ageUp(todayKey()); const d = day(); d.ended = true; d.streakMs = 0; store.mode = 'ended'; releaseWake(); save(); render(); openSummary(); }
-function resumeDay(){ const d = day(); d.ended = false; store.mode = 'playing'; store.day = todayKey(); store.lastTick = Date.now(); requestWake(); save(); closeSheet('#summary'); render(); }
+function resumeDay(){ markDog(); const d = day(); d.ended = false; store.mode = 'playing'; store.day = todayKey(); store.lastTick = Date.now(); requestWake(); save(); closeSheet('#summary'); render(); }
 /* Between-session play: quick, free, no effect on scores. Off during focus so it can't become a distraction. */
-const canPlay = () => !store.pet.dead && store.mode !== 'playing' && !A.game && Date.now() >= A.playUntil && Date.now() >= A.eatUntil;
+const canPlay = () => !store.pet.dead && store.mode !== 'playing' && !A.game && !A.visit && Date.now() >= A.playUntil && Date.now() >= A.eatUntil;
 const TREAT_MAX = 5;
 const PLAY_PTS = 2, PLAY_PTS_MAX = 10;   // small reward per treat/trick/dance, capped per day
 function playReward(ms){
@@ -943,7 +1174,7 @@ function drawPlay(now){
 /* Hurdles mini-game (between sessions only): Bort runs, hurdles scroll in, tap the screen to jump.
    1 good dog point per hurdle cleared, capped per day. */
 const GAME_PTS_MAX = 10, JUMP_MS = 800, HURDLE_H = () => G(6);
-function startGame(){
+function startGame(){ if(A.visit) return;
   if(!canPlay()) return;
   A.game = {kind:'hurdles', start:Date.now(), world:0, speed:0, cleared:0, earned:0, hurdles:[], next:0, jumpAt:-1e9, over:0, began:false};
   beep(SFX.hello); render();
@@ -998,7 +1229,7 @@ function drawGame(now){
 /* Treat Catch (between sessions only): treats fall, tap or drag where Bort should run to catch them.
    Socks sneak in later: catching one costs a life, same as dropping a treat. 3 lives. 1 point per treat, capped per day. */
 const CATCH_PTS_MAX = 10, CATCH_LIVES = 3;
-function startCatch(){
+function startCatch(){ if(A.visit) return;
   if(!canPlay()) return;
   A.game = {kind:'catch', start:Date.now(), began:false, over:0, items:[], caught:0, lives:CATCH_LIVES, earned:0,
             bx:LW*0.5, target:LW*0.5, face:1, next:0, fall:0.019*LW/48, every:1400, drag:false, flash:0};
@@ -1120,17 +1351,25 @@ function layToRest(){
 function adopt(){
   const nm = ($('#adoptName').value || '').trim().slice(0,16) || 'Bort';
   const last = store.pet.buried ? store.graveyard[store.graveyard.length - 1] : store.pet;
-  if(!store.pet.buried){ if(!canAdoptMore() || !canSwap()) { closeSheet('#adopt'); showToast(canAdoptMore() ? 'Finish the game first, then you can adopt.' : 'No open spot yet. Earn more full days.'); return; } kennelIn(store.pet); }
+  if(!store.pet.buried && !canAdoptMore()){ closeSheet('#adopt'); showToast('No open spot yet. Earn more full days or buy adoption papers.'); return; }
+  if(!store.pet.buried && A.game){ closeSheet('#adopt'); showToast('Finish the game first, then you can adopt.'); return; }
+  if(!store.pet.buried && dayLocked()){
+    // today's dog stays out: the new pup goes straight to the kennel until tomorrow
+    const np = newPet(nm, newLook(last && last.look)); kennelIn(np); save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
+    showToast('Welcome home, '+nm+'. '+nm+' is napping in the kennel until tomorrow.'); return;
+  }
+  if(!store.pet.buried) kennelIn(store.pet);
   store.pet = newPet(nm, newLook(last && last.look)); PUP = nm; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
   showToast('Welcome home, '+nm+'.');
 }
 /* ---------- kennel: more dogs, earned with full days; dogs in the kennel are fully paused ---------- */
 const DOG_UNLOCKS = [15, 40, 75, 120];   // total full days (all three activities done) for dog 2, 3, 4, 5
 const fullDays = () => Object.keys(store.days).filter(k => dayComplete(store.days[k])).length;
-const dogSlots = () => 1 + DOG_UNLOCKS.filter(n => fullDays() >= n).length;
+const dogSlots = () => Math.min(5, 1 + DOG_UNLOCKS.filter(n => fullDays() >= n).length + (store.papers || 0));
 const dogsOwned = () => store.kennel.length + (store.pet.buried ? 0 : 1);
 const canAdoptMore = () => dogsOwned() < dogSlots();
-const canSwap = () => !A.game;   // swapping or adopting is fine mid-day; only blocked while a mini-game is running
+const canSwap = () => !A.game && !dayLocked();   // today's dog stays out once the day starts; no swaps during a mini-game
+const swapWhy = () => A.game ? 'Finish the game first, then you can swap.' : PUP+" is today's dog. You can swap tomorrow.";
 function nextDogText(){
   const fd = fullDays(), next = DOG_UNLOCKS.find(n => n > fd);
   if(canAdoptMore()) return 'You have an open spot. Adopt a new puppy any time.';
@@ -1149,27 +1388,59 @@ function kennelOut(i){
   pt.lastFed = Math.min(Date.now(), (pt.lastFed || Date.now()) + gap); pt.lastEnriched = Math.min(Date.now(), (pt.lastEnriched || Date.now()) + gap); delete pt.kennelAt;
   return pt;
 }
-function makeMain(i){
-  if(!store.pet.buried && !canSwap()) return;
+function makeMain(i, quiet){
+  if(!store.pet.buried && !canSwap()) return false;
+  A.visit = null;
   const pt = kennelOut(i);
   if(!store.pet.buried) kennelIn(store.pet);
   store.pet = pt; PUP = pt.name; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#kennel'); render();
-  showToast(pt.name+' is out of the kennel and ready to play.');
+  if(!quiet) showToast(pt.name+' is out of the kennel and ready to play.');
+  return true;
+}
+/* Start day with 2+ dogs: pick today's dog first. */
+function openPick(){
+  const turn = turnDog();
+  const card = (pt, i) => '<div class="kdog'+(i < 0 ? ' main' : '')+'"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, pt.look), outfitOf(pt), false)+'"><b>'+esc(pt.name)+'</b>'+
+    (pt === turn ? '<span class="badge">It\'s my turn!</span>' : '')+'<small>'+yrs(pt.age || 0)+(pt.lastWorkKey ? ' · last out '+new Date(pt.lastWorkKey+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}) : ' · not out yet')+'</small>'+
+    '<button class="btn'+(pt === turn ? ' primary' : '')+'" data-pick="'+i+'">Work with '+esc(pt.name)+'</button></div>';
+  $('#pickList').innerHTML = card(store.pet, -1) + store.kennel.map((pt, i) => card(pt, i)).join('');
+  $('#pickList').querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.pick; closeSheet('#pickDog');
+    if(i >= 0 && !makeMain(i, true)) return;
+    startDay();
+  }));
+  openSheet('#pickDog');
+}
+/* Dog stat card: each dog's own history. */
+function openDogCard(pt){
+  const tk = todayKey(), fav = favAct(pt), done = Object.values(pt.acts || {}).reduce((a,b) => a+b, 0), main = pt === store.pet;
+  $('#dcImg').src = miniPup(Object.assign({}, LOOK0, pt.look), outfitOf(pt), false);
+  $('#dcName').textContent = pt.name;
+  $('#dcSub').textContent = yrs(pt.age || 0)+' · '+(main ? (dayLocked() ? "Today's dog" : 'Main dog') : 'Napping in the kennel');
+  const rows = [['Home since', shortDate(pt.born)], ['Focus together', fmt(pt.focusMs || 0)], ['Focus days', pt.workDays || 0], ['Activities finished', done],
+    ['Favorite activity', fav ? ACTS[fav].name+' ('+pt.acts[fav]+')' : 'Not yet'], ['Good Boy bonuses', pt.goodBoys || 0], ['Best in Show ribbons', (pt.ribbons ? '🎀 ' : '')+(pt.ribbons || 0)],
+    ['Kennel visits', pt.visits || 0], ['Rare finds', (pt.rare || []).length], ['Bonus tricks', (pt.tricks || []).length]];
+  if(!main) rows.push(['Hearts today', '♥'.repeat(visitHearts(pt))+'♡'.repeat(3 - visitHearts(pt))]);
+  $('#dcRows').innerHTML = rows.map(r => '<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('');
+  $('#dcNote').textContent = pt.statsSince && pt.statsSince > (pt.born || 0) + DAY ? 'Focus, activities, bonuses and visits are counted from '+shortDate(pt.statsSince)+', when stat cards started.' : '';
+  openSheet('#dogCard');
 }
 const esc = t => String(t).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
 function openKennel(pick){
-  const buried = !!store.pet.buried, swapOk = buried || canSwap();
-  const card = (pt, main, i) => '<div class="kdog'+(main ? ' main' : '')+'"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, pt.look), outfitOf(pt), false)+'"><b>'+esc(pt.name)+'</b><small>'+yrs(pt.age || 0)+(main ? ' · Main dog' : ' · Napping')+'</small>'+
-    (main ? '' : '<button class="btn" data-main="'+i+'"'+(swapOk ? '' : ' disabled')+'>Make main dog</button>')+'</div>';
+  const buried = !!store.pet.buried, swapOk = buried || canSwap(), vOk = !buried && visitOk();
+  const card = (pt, main, i) => '<div class="kdog'+(main ? ' main' : '')+'"><button class="kimg" data-stat="'+i+'" aria-label="'+esc(pt.name)+' stat card"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, pt.look), outfitOf(pt), false)+'"></button><b>'+esc(pt.name)+'</b><small>'+yrs(pt.age || 0)+(main ? (dayLocked() ? " · Today's dog" : ' · Main dog') : ' · Napping'+(visitHearts(pt) ? ' · '+'♥'.repeat(visitHearts(pt)) : ''))+'</small>'+
+    (main ? '<button class="btn" data-stat="-1">Stat card</button>' : (buried ? '' : '<button class="btn" data-visit="'+i+'"'+(vOk ? '' : ' disabled')+'>Visit</button>')+'<button class="btn" data-main="'+i+'"'+(swapOk ? '' : ' disabled')+'>Make main dog</button>')+'</div>';
   $('#kenList').innerHTML = (buried ? '' : card(store.pet, true, -1)) + store.kennel.map((pt, i) => card(pt, false, i)).join('');
   $('#kenNote').textContent = buried ? 'Choose who comes out of the kennel next.'
-    : store.kennel.length ? 'Dogs in the kennel are paused: no hunger, no aging, no running away. Only your main dog earns dog years.'
+    : store.kennel.length ? 'Dogs in the kennel are paused: no hunger, no aging, no running away. Only today\'s dog earns a dog year. Tap a dog for its stat card. Visits work between focus sessions.'
     : 'Earn more dogs with full days. Dogs in the kennel are paused: no hunger, no aging, no running away.';
-  if(!buried && !swapOk) $('#kenNote').textContent += ' Finish the game first, then you can swap or adopt.';
+  if(!buried && !swapOk) $('#kenNote').textContent += ' '+swapWhy();
   $('#kenNext').textContent = nextDogText();
   $('#kenAdopt').hidden = !canAdoptMore();
   $('#kenClose').hidden = buried;
   $('#kenList').querySelectorAll('[data-main]').forEach(b => b.addEventListener('click', () => makeMain(+b.dataset.main)));
+  $('#kenList').querySelectorAll('[data-visit]').forEach(b => b.addEventListener('click', () => visitStart(+b.dataset.visit)));
+  $('#kenList').querySelectorAll('[data-stat]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.stat; openDogCard(i < 0 ? store.pet : store.kennel[i]); }));
   openSheet('#kennel');
 }
 function openAdopt(text){
@@ -1945,6 +2216,48 @@ function drawDig(p){
     spr(SP.ex, x + S(6), GY - S(36));
   }
 }
+// Golden bone hunt: the treasure dig, but everything sparkles gold.
+function drawGold(p){
+  drawDig(p);
+  const tw = Math.floor(A.t/160);
+  inC('#F2B630', () => {
+    for(let i=0;i<6;i++){ if((tw + i) % 3) continue; const sx = Math.round(LW*(0.1 + 0.8*hash(i+200))), sy = Math.round(6 + (GY-16)*hash(i+210)); px(sx, sy); px(sx-1, sy); px(sx+1, sy); px(sx, sy-1); px(sx, sy+1); }
+    if(p >= 5000){ const bx = Math.round(LW*0.45 + S(16)), by = GY - S(14); hline(bx-2, bx+2, by); px(bx-3, by-1); px(bx-3, by+1); px(bx+3, by-1); px(bx+3, by+1); }
+  });
+  if(p >= 5000) A.caption = 'Found a golden bone!';
+}
+// Visiting a kennel dog between sessions.
+function drawVisit(now){
+  const v = A.visit, pt = store.kennel[v.i]; if(!pt){ A.visit = null; drawSleep(now); return; }
+  backdrop(0); yardDecor();
+  const x = LW*0.5, rt = now - v.start, wag = Math.sin(now*(v.kind && now < v.until ? 0.08 : 0.05));
+  if(v.kind === 'treat' && now < v.until){
+    const u = clamp(rt/900), tx = Math.round(lerp(LW-4, x + S(12), u)), ty = Math.round(lerp(10, GY - S(26), u) - Math.sin(u*Math.PI)*8);
+    if(u < 1) inC('#B9864C', () => { px(tx, ty); px(tx+1, ty); px(tx, ty+1); px(tx+1, ty+1); });
+    const hop = rt > 650 && rt < 1250 ? Math.round(Math.sin((rt-650)/600*Math.PI)*S(9)) : 0;
+    drawDogAt(pt, x, GY-1-hop, {tuck:hop > 1, wag, tongue:rt > 1250});
+    if(rt > 1300) spr(SP.heart, x - 2, GY - S(38) - Math.round((rt-1300)*0.006));
+  } else if(v.kind === 'brush' && now < v.until){
+    drawDogAt(pt, x, GY-1, {wag, tongue:true});
+    const k = (rt % 700)/700, sx = Math.round(x - S(12) + k*S(22));
+    inC('#8FC1E6', () => { for(let i=0;i<4;i++) px(sx - i*2, GY - S(18) - (i % 2)); });
+    inC('#F2B630', () => { if(Math.floor(rt/180) % 2){ px(x - S(8), GY - S(24)); px(x + S(10), GY - S(20)); px(x + S(2), GY - S(28)); } });
+  } else if(v.kind === 'pet' && now < v.until){
+    drawDogAt(pt, x, GY-1, {pose:'sit', wag, tongue:true, paw:Math.floor(rt/500) % 2 === 0});
+    for(let i=0;i<2;i++){ const hy = Math.round(GY - S(32) - ((rt*0.012 + i*9) % 16)); spr(SP.heart, Math.round(x - S(8) + i*S(14)), hy); }
+  } else {
+    drawDogAt(pt, x, GY-1, {pose:'sit', wag, tongue:Math.floor(now/1600) % 2 === 0});
+  }
+  yardToys(x + S(16));
+}
+// Pack week: everybody out on a group walk.
+function drawPackWalk(now){
+  const rt = now - A.packStart; backdrop(rt*0.014);
+  const pack = (store.kennel || []).slice(0, 2), xs = pack.length > 1 ? [0.8, 0.5, 0.2] : [0.7, 0.3], mul = pack.length > 1 ? 0.62 : 0.8;
+  pack.forEach((pt, i) => drawDogAt(pt, LW*xs[i+1], GY-1, {step:(Math.floor(now/170) + i) % 2 === 1, tongue:true, wag:Math.sin(now*0.05 + i)}, mul));
+  drawDogAt(store.pet, LW*xs[0], GY-1, {step:Math.floor(now/170) % 2 === 1, tongue:true, wag:Math.sin(now*0.05)}, mul);
+  for(let i=0;i<3;i++){ const hy = Math.round(GY - 14 - ((rt*0.01 + i*9) % (GY-18))); spr(SP.heart, Math.round(LW*(0.15 + 0.7*hash(i+300))), hy); }
+}
 function drawSnuffle(p, cyc){
   backdrop(0);
   const T = ACTS.snuffle.T, mx = Math.round(LW*0.2), mw = Math.round(LW*0.62), u = p/T;
@@ -2526,13 +2839,31 @@ function drawKennel(now){
   vline(dx-dw, GY-dh+2, GY-1); vline(dx+dw, GY-dh+2, GY-1); hline(dx-dw+2, dx+dw-2, GY-dh); px(dx-dw+1, GY-dh+1); px(dx+dw-1, GY-dh+1); });
   inC('#D8473B', () => { line(x0-3, wall+1, dx, peak); line(dx, peak, x1+3, wall+1); hline(x0-3, x1+3, wall+1); });
   inC('#F2B630', () => hline(dx-S(3), dx+S(3), GY-S(15)));   // name plate
+  if(hasDecor('flag')){ inC('#6B4423', () => vline(dx, peak-8, peak-1)); inC('#E0483E', () => { hline(dx+1, dx+4, peak-8); hline(dx+1, dx+3, peak-7); px(dx+1, peak-6); }); }
+  yardDecor();
   for(let i=0;i<2;i++){ const ph = ((now*0.0004) + i/2) % 1; spr(SP.z, dx - S(14) - Math.round(ph*5), peak - 2 - Math.round(ph*9)); }   // left of the roof, clear of the hearts
 }
+/* Yard decor bought in the Shop: drawn behind the napping dog. */
+function yardDecor(){
+  if(hasDecor('flowers')){ const fx = LW - 4;
+    inC('#3BA56B', () => { vline(fx-1, GY-7, GY-4); vline(fx+1, GY-8, GY-4); px(fx, GY-5); });
+    inC('#E8609A', () => { px(fx-1, GY-8); px(fx-2, GY-8); px(fx-1, GY-9); px(fx+1, GY-9); px(fx+2, GY-9); px(fx+1, GY-10); });
+    inC('#C0602F', () => { hline(fx-3, fx+3, GY-3); hline(fx-2, fx+2, GY-2); hline(fx-2, fx+2, GY-1); }); }
+  if(hasDecor('mailbox')){ const mx = 4;
+    inC('#8A5A32', () => vline(mx, GY-6, GY-1));
+    inC('#3D7FD0', () => { hline(mx-3, mx+3, GY-10); hline(mx-3, mx+3, GY-9); hline(mx-3, mx+3, GY-8); hline(mx-2, mx+2, GY-11); });
+    inC('#E0483E', () => { vline(mx+4, GY-13, GY-9); px(mx+5, GY-13); }); }
+}
+// Toy pile: a ball and a rope toy right by the dog's front paws, drawn in front.
+function yardToys(x){ if(!hasDecor('toys')) return; x = Math.round(x); ball(x, GY-2); inC('#3D7FD0', () => hline(x+3, x+7, GY-1)); inC('#E0483E', () => { px(x+2, GY-1); px(x+8, GY-1); px(x+2, GY-2); px(x+8, GY-2); }); }
 function drawSleep(now){
   backdrop(0);
   const x = LW*0.5;
-  inC('#3D7FD0', () => { hline(x-S(14), x+S(16), GY-1); px(x-S(14)-1, GY-2); px(x+S(16)+1, GY-2); });
+  yardDecor();
+  if(hasDecor('bed')) inC('#9A5BD6', () => { hline(x-S(15), x+S(17), GY-1); hline(x-S(15), x+S(17), GY); vline(x-S(15)-1, GY-3, GY); vline(x+S(17)+1, GY-3, GY); inC('#E8609A', () => { for(let i=x-S(13); i<x+S(16); i+=4) px(i, GY); }); });
+  else inC('#3D7FD0', () => { hline(x-S(14), x+S(16), GY-1); px(x-S(14)-1, GY-2); px(x+S(16)+1, GY-2); });
   bort(x, GY-2, {pose:'lie', sleep:true});
+  yardToys(x - S(6));
   for(let i=0;i<2;i++){ const ph = ((now*0.0004) + i/2) % 1; spr(SP.z, x + S(12) + Math.round(ph*5), GY - S(20) - Math.round(ph*9)); }
 }
 
@@ -2551,7 +2882,9 @@ function frame(){
   tick(now);
   const returning = now < A.returnUntil, partying = now < A.partyUntil, eating = now < A.eatUntil, pooping = now < A.poopUntil;
   const dancing = now >= A.danceStart && now < A.danceUntil;
-  const paused = returning || partying || eating || pooping || dancing;
+  const packing = now < A.packUntil;
+  const paused = returning || partying || eating || pooping || dancing || packing;
+  if(A.visit && (store.mode === 'playing' || now - A.visit.last > 3*MIN)) visitEnd();
   A.cloud += fdt*0.0015;
   if(store.mode === 'playing' && !paused){ A.t += fdt; advance(fdt); }
   if(A.game && store.mode !== 'playing'){ A.t += fdt; gameStep(now, fdt); }
@@ -2564,6 +2897,8 @@ function frame(){
     if(store.mode !== 'playing' || store.activity == null) A.caption = '';
     if(store.pet.dead) (store.pet.cause === 'ran' ? drawGone : drawGrave)(now);
     else if(eating) drawEat(now);
+    else if(packing) drawPackWalk(now);
+    else if(store.mode !== 'playing' && A.visit) drawVisit(now);
     else if(store.mode !== 'playing' && A.game) drawGame(now);
     else if(store.mode !== 'playing' && now < A.playUntil) drawPlay(now);
     else if(store.mode === 'playing'){
@@ -2576,7 +2911,7 @@ function frame(){
     else if(store.mode === 'ended') drawKennel(now);
     else if(store.mode === 'free') drawSleep(now);
     else drawSleep(now);
-    if(!store.pet.dead){ if(!A.game) seasonLayer(now); careLayer(now); sparkleLayer(now); }
+    if(!store.pet.dead){ if(!A.game) seasonLayer(now); if(!A.visit && !packing) careLayer(now); sparkleLayer(now); }
     if(partying && now - A.partyStart < 600 && Math.floor((now - A.partyStart)/100) % 2 === 0) for(let i=0;i<buf.length;i++) buf[i] = buf[i] ? 0 : 1;
     present();
   }
@@ -2599,7 +2934,7 @@ function render(){
   const d = day(), m = store.mode, a = currentAct();
   $('#today').textContent = new Date().toLocaleDateString(undefined, {weekday:'long', month:'short', day:'numeric'});
   let st = '';
-  if(m === 'idle') st = PUP+' is napping. Pick an activity, then start your day.';
+  if(m === 'idle') st = needPick() ? 'Your dogs are napping. Start your day to pick who works with you.' : PUP+' is napping. Pick an activity, then start your day.';
   else if(m === 'break') st = 'Between focus sessions. '+PUP+' is resting.';
   else if(m === 'free') st = 'Free break · '+fmtClock(Math.max(0, store.freeStart + FREE - Date.now()))+' left';
   else if(m === 'ended') st = "Day's done. "+PUP+' is worn out.';
@@ -2620,11 +2955,16 @@ function render(){
     }
   } else if(wandering(Date.now())) st = PUP+' is wandering around the yard. Nap time in '+Math.max(1, Math.ceil((A.wanderUntil - Date.now())/MIN))+' min.';
   else if(playing && !store.pet.dead) st = A.play === 'trick' ? (A.caption ? PUP+': '+A.caption : PUP+' is getting ready...') : A.playMsg;
+  if(A.visit && store.kennel[A.visit.i]){ const vp = store.kennel[A.visit.i]; st = A.visitMsg || 'Visiting '+vp.name+'. Pet, treat or brush.'; }
+  if(Date.now() < A.packUntil) st = 'Pack week! Everybody is out on a group walk.';
   if(store.pet.dead) st = store.pet.cause === 'ran' ? PUP+' ran away. Adopt a new puppy.' : PUP+' has died. Visit the emergency vet or lay '+PUP+' to rest.';
   $('#status').textContent = st;
   $('#pocketBtn').hidden = m !== 'playing' || store.pet.dead;
   const sk = streak();
-  $('#brand').textContent = PUP.toUpperCase()+' · AGE '+store.pet.age+(sk ? ' · 🔥 '+sk : '');
+  $('#brand').textContent = PUP.toUpperCase()+' · AGE '+store.pet.age+(sk ? ' · 🔥 '+sk : '')+(store.pet.ribbons ? ' · 🎀\u2060'+store.pet.ribbons : '');
+  const vb = $('#visitBar'), vp = A.visit && store.kennel[A.visit.i]; vb.hidden = !vp;
+  if(vp){ $('#visitName').textContent = 'Visiting '+vp.name; const h = visitHearts(vp); $('#visitHearts').textContent = '♥'.repeat(h)+'♡'.repeat(3-h); $('#visitHearts').setAttribute('aria-label', h+' of 3 visit hearts today'); }
+  const bb = $('#boxBtn'), nb = (store.boxes || []).length; bb.hidden = !nb; bb.textContent = '🎁 '+nb; bb.setAttribute('aria-label', nb+' mystery '+(nb === 1 ? 'box' : 'boxes')+' to open');
   renderPaws();
   syncPings();
   $('#statFocus').textContent = fmt(d.focusMs);
@@ -2640,8 +2980,8 @@ function render(){
     b.querySelector('.meta').textContent = done ? 'Done ✓' : Math.floor(ms/MIN) + ' / 30 min';
   });
   const keysOff = store.pet.dead || m === 'playing';
-  ['#pTreat','#pTrick','#pDance','#pGame','#pCatch'].forEach(id => { const k = $(id); k.disabled = keysOff || playing || !!A.game; k.title = m === 'playing' ? 'Play with '+PUP+' between focus sessions' : ''; });
-  const pp = $('#pPlay'); pp.disabled = keysOff || playing || !!A.game;
+  ['#pTreat','#pTrick','#pDance','#pGame','#pCatch'].forEach(id => { const k = $(id); k.disabled = keysOff || playing || !!A.game || !!A.visit; k.title = m === 'playing' ? 'Play with '+PUP+' between focus sessions' : ''; });
+  const pp = $('#pPlay'); pp.disabled = keysOff || playing || !!A.game || !!A.visit;
   pp.title = m === 'playing' ? 'Play with '+PUP+' between focus sessions' : '';
   const fr = $('#free');
   fr.disabled = !(m === 'free' || (m === 'playing' && !d.freeUsed));
@@ -2661,7 +3001,7 @@ function render(){
   se.disabled = m === 'idle';
   if(store.pet.dead){ pr.textContent = store.pet.cause === 'ran' ? 'Adopt' : 'Revive or rest'; }
 }
-$('#primary').addEventListener('click', () => { if(store.pet.dead){ openDead(); return; } const m = store.mode; if(m === 'idle') startDay(); else if(m === 'playing' || m === 'free') takeBreak(); else if(m === 'break') backToWork(); else openSummary(); });
+$('#primary').addEventListener('click', () => { if(store.pet.dead){ openDead(); return; } const m = store.mode; if(m === 'idle'){ if(needPick()) openPick(); else startDay(); } else if(m === 'playing' || m === 'free') takeBreak(); else if(m === 'break') backToWork(); else openSummary(); });
 $('#secondary').addEventListener('click', () => { if(store.mode === 'ended') resumeDay(); else if(store.mode !== 'idle') endDay(); });
 $('#feed').addEventListener('click', feed);
 $('#pTreat').addEventListener('click', () => play('treat'));
@@ -2687,9 +3027,9 @@ $('#openGraves').addEventListener('click', openGraves);
 $('#openKennel').addEventListener('click', () => openKennel(false));
 $('#kenClose').addEventListener('click', () => closeSheet('#kennel'));
 $('#kenAdopt').addEventListener('click', () => {
-  if(!store.pet.buried && !canSwap()){ $('#kenNote').textContent = 'Finish the game first, then you can adopt.'; return; }
+  if(!store.pet.buried && A.game){ $('#kenNote').textContent = 'Finish the game first, then you can adopt.'; return; }
   closeSheet('#kennel');
-  openAdopt(store.pet.buried ? 'A new puppy is waiting for a home. Each pup looks a little different.' : 'A new puppy is waiting for a home. '+PUP+' will nap in the kennel, paused, until you swap back.');
+  openAdopt(store.pet.buried ? 'A new puppy is waiting for a home. Each pup looks a little different.' : dayLocked() ? 'A new puppy is waiting for a home. '+PUP+" is today's dog, so the new pup naps in the kennel until tomorrow." : 'A new puppy is waiting for a home. '+PUP+' will nap in the kennel, paused, until you swap back.');
 });
 $('#free').addEventListener('click', () => { if(store.mode === 'free') endFree(Date.now(), false); else startFree(); });
 $('#openSettings').addEventListener('click', () => { renderSettings(); openSheet('#settings'); });
@@ -2718,7 +3058,7 @@ $('#restoreBtn').addEventListener('click', async () => {
     const keepPush = store.push;
     store = Object.assign(blank(), data, {push:keepPush, backupId:code, lastTick:Date.now(), hiddenAt:0});
     if(store.mode === 'playing' || store.mode === 'free') store.mode = 'break';
-    PUP = store.pet.name; lastSync = ''; save(); buildCards(); render(); renderSettings();
+    PUP = store.pet.name; lastSync = ''; initRecords(); save(); buildCards(); render(); renderSettings();
     btn.textContent = 'Restore'; $('#restoreInput').value = ''; closeSheet('#settings');
     showToast('Restored '+PUP+'.');
   }catch(e){ btn.textContent = 'Could not reach the backup. Try again.'; }
@@ -2842,6 +3182,7 @@ function statsText(){
   lines.push(pt.name+': '+yrs(pt.age)+' · streak '+streak()+' · savers '+(store.savers || 0)+' · full days '+fullDays()+' · daily goal '+fmtGoal(store.goalMin));
   lines.push('Points '+(store.bank || 0)+' · bought: '+((store.owned || []).map(id => (WEAR.find(w => w.id === id) || {}).name).filter(Boolean).join(', ') || 'none'));
   lines.push('Wearing: '+(SLOTS.filter(k => of[k]).map(k => SLOT_NAMES[k]+' '+WEAR.find(w => w.id === of[k]).name).join(', ') || 'nothing')+' · dogs in kennel '+(store.kennel || []).length);
+  lines.push('Records: day '+fmt(store.rec.dayMs)+' · stretch '+fmt(store.rec.stretch)+' · week '+store.rec.week+' full days · Good Boy '+store.trophy.goodBoy+' · Best in Show '+store.trophy.best+' · boxes '+store.trophy.boxes+' · decor '+((store.decor || []).join(', ') || 'none'));
   lines.push('');
   lines.push('Date | focus | longest stretch | sessions | times away (time) | activities done | meals | poop left | play/hurdle/catch pts');
   for(let i=13;i>=0;i--){
@@ -2879,6 +3220,67 @@ $('#colClose').addEventListener('click', () => closeSheet('#col'));
 $('#col').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#col'); });
 $('#graves').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#graves'); });
 $('#clean').addEventListener('click', clean);
+$('#vPet').addEventListener('click', () => visitDo('pet'));
+$('#vTreat').addEventListener('click', () => visitDo('treat'));
+$('#vBrush').addEventListener('click', () => visitDo('brush'));
+$('#vDone').addEventListener('click', visitEnd);
+$('#pickCancel').addEventListener('click', () => closeSheet('#pickDog'));
+$('#pickDog').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#pickDog'); });
+$('#dcDone').addEventListener('click', () => closeSheet('#dogCard'));
+$('#dogCard').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#dogCard'); });
+$('#boxBtn').addEventListener('click', openBoxSheet);
+$('#boxOpen').addEventListener('click', openBox);
+$('#boxNext').addEventListener('click', openBoxSheet);
+$('#boxLater').addEventListener('click', () => closeSheet('#boxSheet'));
+/* Shop: yard decor and adoption papers. */
+function renderShop(){
+  const bank = store.bank || 0; $('#shopBank').textContent = bank+' pts';
+  $('#decorList').innerHTML = DECOR.map(it => {
+    const own = (store.decor || []).includes(it.id), on = hasDecor(it.id), afford = !own && bank >= it.cost;
+    const sub = own ? (on ? 'Showing · tap to hide' : 'Hidden · tap to show') : afford ? 'Buy · '+it.cost+' pts' : it.cost+' pts · need '+(it.cost - bank)+' more';
+    return '<button class="tile shopitem'+(afford ? ' buy' : '')+(own || afford ? '' : ' locked')+'" data-decor="'+it.id+'" aria-pressed="'+on+'"'+(own || afford ? '' : ' disabled')+'><i>'+it.icon+'</i><span>'+it.name+'</span><small>'+sub+'</small></button>';
+  }).join('');
+  const n = store.papers || 0, cost = PAPERS[n], full = dogSlots() >= 5 || cost == null;
+  $('#papersList').innerHTML = full ? '<p class="empty">Your kennel already has room for 5 dogs, the most you can have.</p>'
+    : '<button class="tile shopitem'+(bank >= cost ? ' buy' : ' locked')+'" id="buyPapers"'+(bank >= cost ? '' : ' disabled')+'><i>📜</i><span>Adoption papers</span><small>'+(bank >= cost ? 'Opens a dog spot now · '+cost+' pts' : cost+' pts · need '+(cost - bank)+' more')+'</small></button>'+
+      '<p class="note" style="grid-column:1/-1">Or keep earning spots with full days. '+nextDogText()+'</p>';
+  document.querySelectorAll('#decorList [data-decor]').forEach(b => b.addEventListener('click', () => {
+    const it = DECOR.find(x => x.id === b.dataset.decor); store.decor = store.decor || []; store.decorOff = store.decorOff || [];
+    if(!store.decor.includes(it.id)){ if((store.bank || 0) < it.cost) return; store.bank -= it.cost; store.decor.push(it.id); beep(SFX.tick); showToast(it.name+' is in the yard!'); }
+    else if(store.decorOff.includes(it.id)) store.decorOff = store.decorOff.filter(x => x !== it.id); else store.decorOff.push(it.id);
+    save(); renderShop(); dirty = true;
+  }));
+  const bp = $('#buyPapers'); if(bp) bp.addEventListener('click', () => {
+    const c = PAPERS[store.papers || 0]; if(c == null || (store.bank || 0) < c || dogSlots() >= 5) return;
+    store.bank -= c; store.papers = (store.papers || 0) + 1; store.slotsSeen = dogSlots(); beep(SFX.best); save(); renderShop();
+    showToast('A new dog spot is open. Adopt from the Kennel.');
+  });
+}
+$('#openShop').addEventListener('click', () => { renderShop(); openSheet('#shop'); });
+$('#shopDone').addEventListener('click', () => closeSheet('#shop'));
+$('#shopCloset').addEventListener('click', () => { closeSheet('#shop'); renderCloset(); openSheet('#closet'); });
+$('#shop').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#shop'); });
+/* Trophy shelf: records and award counts. */
+function openTrophies(){
+  const r = store.rec, t = store.trophy, wk = weekOf(todayKey()), n = weekFull(wk);
+  const md = k => k ? new Date(k+'T12:00:00').toLocaleDateString(undefined, {month:'short', day:'numeric'}) : '';
+  const cell = (icon, val, name, sub, empty) => '<div class="trophy'+(empty ? ' empty' : '')+'"><i>'+icon+'</i><b>'+val+'</b><span>'+name+'</span><small>'+sub+'</small></div>';
+  $('#trophyWeek').textContent = 'This week: '+n+' full '+(n === 1 ? 'day' : 'days')+' so far. Record: '+r.week+'.';
+  $('#trophyList').innerHTML = [
+    cell('🏆', fmt(r.dayMs), 'Most focus in a day', r.dayKey ? md(r.dayKey) : 'Set one today', !r.dayMs),
+    cell('📅', r.week+' of 7', 'Most full days in a week', r.weekKey ? 'Week of '+md(r.weekKey) : 'Finish all 3 to start', !r.week),
+    cell('⏱️', fmt(r.stretch), 'Longest stretch', r.stretchKey ? md(r.stretchKey) : 'No breaks, no leaving', !r.stretch),
+    cell('🌟', t.perfect, 'Perfect weeks', 'Monday to Friday all done', !t.perfect),
+    cell('🐾', t.pack, 'Pack weeks', 'Every dog got time that week', !t.pack),
+    cell('🎖️', t.goodBoy, 'Good Boy bonuses', '60 straight minutes', !t.goodBoy),
+    cell('🎀', t.best, 'Best in Show ribbons', '90 straight minutes', !t.best),
+    cell('🎁', t.boxes, 'Mystery boxes opened', store.goldBone ? 'Golden bone found 🦴' : 'Somewhere there is a golden bone', !t.boxes)
+  ].join('');
+  openSheet('#trophySheet');
+}
+$('#openTrophies').addEventListener('click', openTrophies);
+$('#trophyDone').addEventListener('click', () => closeSheet('#trophySheet'));
+$('#trophySheet').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#trophySheet'); });
 
 function openSheet(sel){ $(sel).hidden = false; }
 function closeSheet(sel){ $(sel).hidden = true; }
@@ -2913,9 +3315,10 @@ function openSummary(){
   $('#sumStreak').innerHTML = '<dt>Streak</dt><dd'+(sk ? ' class="ok">🔥 '+sk+(sk === 1 ? ' day' : ' days') : '>Finish all 3 to start one')+'</dd>'+
     '<dt>Streak savers</dt><dd>'+(store.savers || 0)+' of '+MAX_SAVERS+'</dd>'+
     '<dt>Next saver</dt><dd>'+(sk % 7 ? (7 - sk % 7)+' more full '+(7 - sk % 7 === 1 ? 'day' : 'days') : sk ? 'Earned today' : '7 full days')+'</dd>'+
-    '<dt>'+pt.name+'</dt><dd>'+yrs(pt.age)+'</dd><dt>Next unlock</dt><dd>'+ageLine+'</dd>';
+    '<dt>'+pt.name+'</dt><dd>'+yrs(pt.age)+'</dd><dt>Next unlock</dt><dd>'+ageLine+'</dd>'+
+    '<dt>Full days this week</dt><dd>'+weekFull(weekOf(todayKey()))+' (record '+store.rec.week+')</dd>';
   $('#sumTomorrow').innerHTML = nextActs().map(a => '<span class="chip">'+ACTS[a].name+'</span>').join('');
-  const rows = [['Focus time', fmt(d.focusMs)], ['Daily goal ('+fmtGoal(store.goalMin)+')', goalMet ? 'Met' : 'Not yet'], ['Focus sessions', d.sessions || 0], ['Longest stretch', fmt(d.longestMs)], ['Times away', d.leaves], ['Time away', fmt(d.awayMs)]];
+  const rows = [['Focus time', fmt(d.focusMs)], ['Good Boy (60 min)', d.goodBoy || 0], ['Best in Show (90 min)', d.best ? '🎀 '+d.best : 0], ['Daily goal ('+fmtGoal(store.goalMin)+')', goalMet ? 'Met' : 'Not yet'], ['Focus sessions', d.sessions || 0], ['Longest stretch', fmt(d.longestMs)], ['Times away', d.leaves], ['Time away', fmt(d.awayMs)]];
   $('#sumRows').innerHTML = rows.map(r => '<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('');
   $('#sumActs').innerHTML = d.acts.map(a => {
     const ms = d.actMs[a] || 0, n = d.actCount[a] || 0;
@@ -2937,6 +3340,7 @@ $('#summary').addEventListener('click', e => { if(e.target === e.currentTarget) 
 
 /* ---------- boot ---------- */
 readColors(); resize();
+initRecords();
 settleStreak();
 if(store.day && store.day !== todayKey()) rollover();
 else if(store.mode === 'free' && Date.now() >= store.freeStart + FREE) endFree(Date.now(), true);
