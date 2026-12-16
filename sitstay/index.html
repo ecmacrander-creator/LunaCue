@@ -392,6 +392,7 @@ body.pocketed .dimclock{bottom:auto}
       <button class="btn" id="openSettings">Settings</button>
       <button class="btn" id="openStats">Share stats with Claude</button>
     </div>
+    <p class="note" id="wakeInfo" style="font-size:.7rem;opacity:.75"></p>
     <div class="actions"><button class="btn primary" id="menuDone">Done</button></div>
   </div>
 </div>
@@ -871,26 +872,33 @@ function awakeVideo(){
   const v = document.createElement('video');
   v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.muted = true; v.loop = true;
   v.setAttribute('aria-hidden', 'true');
-  v.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none';
+  // iOS pauses muted videos it treats as invisible, so keep this a few pixels and faintly drawn (it sits on black in the corner)
+  v.style.cssText = 'position:fixed;left:0;bottom:0;width:4px;height:4px;opacity:.06;pointer-events:none;z-index:2147483647';
   v.src = 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAANfbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAol0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAABAAAABAAAAAAIBbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABrG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAWxzdGJsAAAAvHN0c2QAAAAAAAAAAQAAAKxhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAMmF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADABA8SJZYAQAEaO+Py/34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAALwAAAC8AAAAAYc3R0cwAAAAAAAAABAAAABAAAIAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAAChjdHRzAAAAAAAAAAMAAAABAABAAAAAAAEAAIAAAAAAAgAAIAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAQAAAABAAAAJHN0c3oAAAAAAAAAAAAAAAQAAALJAAAADQAAAA0AAAANAAAAFHN0Y28AAAAAAAAAAQAAA48AAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMAAAAAhmcmVlAAAC+G1kYXQAAAKuBgX//6rcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MSBkZWJsb2NrPTE6LTM6LTMgYW5hbHlzZT0weDM6MHgxMTMgbWU9aGV4IHN1Ym1lPTIgcHN5PTEgcHN5X3JkPTIuMDA6MC43MCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTEga2V5aW50PTI1MCBrZXlpbnRfbWluPTIgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjIwAIAAAAATZYiEABfOf+z/wlX/2PZEor//8QAAAAlBmiMYgrnP/vAAAAAJQZ5BQgtnP4yBAAAACQGeYkQVzn+SgA==';
   // if iOS pauses the keep-awake video (audio interruption, Control Center), start it again
   v.addEventListener('pause', () => { if(wantAwake && document.visibilityState === 'visible') setTimeout(() => { if(wantAwake && v.paused){ const p = v.play(); if(p && p.catch) p.catch(() => {}); } }, 300); });
   document.body.appendChild(v); awakeVid = v; return v;
 }
-let wakePending = false, lastWakeNag = 0;
-const wakeHeld = () => (wake && !wake.released) || (awakeVid && !awakeVid.paused);
-async function requestWake(){
+let wakePending = false, lastWakeNag = 0, wakeAt = 0, wakeErr = '';
+// Home Screen apps on iOS can drop the screen lock silently (.released stays false), so only the video counts as proof.
+const wakeHeld = () => (awakeVid && !awakeVid.paused) || (wake && !wake.released && Date.now() - wakeAt < 30000);
+async function requestWake(fresh){
   wantAwake = true;
   if(document.visibilityState !== 'visible') return;
-  try{ const v = awakeVideo(); if(v.paused){ const p = v.play(); if(p && p.catch) p.catch(() => {}); } }catch(e){}
-  // iOS can release the lock without firing 'release', so check .released too
+  try{ const v = awakeVideo(); if(v.paused){ const p = v.play(); if(p && p.catch) p.catch(e => { wakeErr = 'video: '+(e && e.name || e); }); } }catch(e){}
   if(wake && wake.released) wake = null;
-  if('wakeLock' in navigator && !wake && !wakePending){
+  // take a new lock on every tap and every 20 sec instead of trusting the old one; keep the old one until the new one lands
+  if('wakeLock' in navigator && !wakePending && (fresh || !wake || Date.now() - wakeAt > 20000)){
     wakePending = true;
-    try{ wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; if(wantAwake) setTimeout(requestWake, 500); }); }catch(e){ wake = null; }
+    try{
+      const nw = await navigator.wakeLock.request('screen'), old = wake;
+      wake = nw; wakeAt = Date.now(); wakeErr = '';
+      nw.addEventListener('release', () => { if(wake === nw){ wake = null; if(wantAwake) setTimeout(requestWake, 500); } });
+      if(old && old !== nw){ try{ old.release(); }catch(e){} }
+    }catch(e){ wakeErr = 'lock: '+(e && e.name || e); }
     wakePending = false;
   }
-  // Both holds failed (usually iOS wanting a fresh tap): ask for one, at most every 2 min.
+  // Neither hold is working (usually iOS wanting a fresh tap): ask for one, at most every 2 min.
   setTimeout(() => {
     if(wantAwake && store.mode === 'playing' && document.visibilityState === 'visible' && !wakeHeld() && Date.now() - lastWakeNag > 120000){
       lastWakeNag = Date.now(); if(dimmed) setDim(false); lastTouch = Date.now();
@@ -900,14 +908,20 @@ async function requestWake(){
 }
 function releaseWake(){
   wantAwake = false;
-  try{ if(wake) wake.release(); }catch(e){} wake = null;
+  try{ if(wake) wake.release(); }catch(e){} wake = null; wakeAt = 0;
   try{ if(awakeVid) awakeVid.pause(); }catch(e){}
 }
-// iOS can drop the screen lock hold (notifications, Control Center); grab it again on any tap and every few seconds.
-document.addEventListener('pointerdown', () => { if(store.mode === 'playing') requestWake(); }, {passive:true});
+function wakeStatus(){
+  const lock = !('wakeLock' in navigator) ? 'not supported' : (wake && !wake.released) ? 'on ('+Math.round((Date.now()-wakeAt)/1000)+'s old)' : 'off';
+  const vid = !awakeVid ? 'not started' : awakeVid.paused ? 'paused' : 'playing';
+  return 'Keep-awake · screen lock '+lock+' · video '+vid+(wakeErr ? ' · last error '+wakeErr : '');
+}
+// A tap is the one moment iOS always allows a new lock, so take a fresh one on every tap.
+document.addEventListener('pointerdown', () => { if(store.mode === 'playing') requestWake(true); }, {passive:true});
+document.addEventListener('touchend', () => { if(store.mode === 'playing') requestWake(true); }, {passive:true});
 // Check every 5 sec (iOS auto-lock can be as short as 30 sec) and whenever the page regains focus.
-setInterval(() => { if(store.mode === 'playing' && document.visibilityState === 'visible' && (!wake || wake.released || (awakeVid && awakeVid.paused))) requestWake(); }, 5000);
-['focus','pageshow'].forEach(ev => window.addEventListener(ev, () => { if(store.mode === 'playing') requestWake(); }));
+setInterval(() => { if(store.mode === 'playing' && document.visibilityState === 'visible') requestWake(); }, 5000);
+['focus','pageshow'].forEach(ev => window.addEventListener(ev, () => { if(store.mode === 'playing') requestWake(true); }));
 
 /* ---------- focus + care logic ---------- */
 const A = {wanderStart:0, wanderUntil:0, game:null, play:null, playStart:0, playUntil:0, playMsg:'', playTrick:0, lastTrick:-1, danceStart:0, danceUntil:0, returnLevel:1, hopStart:-1e9, sparkUntil:0, bx:0, bf:0, t:0, world:0, cloud:0, lastCycle:0, returnStart:0, returnUntil:0, partyStart:0, partyUntil:0, eatStart:0, eatUntil:0, poopStart:0, poopUntil:0, cleanStart:0, cleanUntil:0, caption:''};
@@ -3097,7 +3111,7 @@ function renderCloset(){
     save(); renderCloset(); dirty = true;
   }));
 }
-$('#openMenu').addEventListener('click', () => openSheet('#menu'));
+$('#openMenu').addEventListener('click', () => { $('#wakeInfo').textContent = wakeStatus(); openSheet('#menu'); });
 
 /* ---------- pocket lock ---------- */
 // Locks the screen against pocket bumps: stays awake and dim, ignores taps, unlocks only with a full slide.
