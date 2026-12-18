@@ -120,6 +120,10 @@ body.dim .burst{background:#000;border-color:#3E6B2B;color:#5d8a48}
 .top{display:flex;align-items:center;gap:10px}
 .link.on{border-color:var(--ok);color:var(--ok)}
 .top{flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.ctabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:3px}
+.ctabs button{font:inherit;font-weight:800;font-size:.8rem;border:0;border-radius:9px;padding:8px 4px;background:none;color:var(--muted);cursor:pointer}
+.ctabs button[aria-selected=true]{background:var(--accent);color:var(--accent-ink)}
+.cpane{display:flex;flex-direction:column;gap:10px}.cpane[hidden]{display:none}
 .colhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .colhead b{font-family:var(--font-display);font-size:1.1rem;color:var(--accent)}
 .colbar{height:6px;border-radius:2px;background:var(--line);overflow:hidden}.colbar i{display:block;height:100%;background:var(--accent)}
@@ -383,10 +387,8 @@ body.pocketed .dimclock{bottom:auto}
   <div class="card" role="dialog" aria-labelledby="menuTitle">
     <h2 id="menuTitle">Menu</h2>
     <div class="menu">
-      <button class="btn" id="openCloset">Closet</button>
-      <button class="btn" id="openCol">Collection</button>
+      <button class="btn" id="openCloset">Closet &amp; shop</button>
       <button class="btn" id="openKennel">Kennel</button>
-      <button class="btn" id="openShop">Shop</button>
       <button class="btn" id="openTrophies">Trophies</button>
       <button class="btn" id="openGraves">Graveyard</button>
       <button class="btn" id="openSettings">Settings</button>
@@ -409,23 +411,34 @@ body.pocketed .dimclock{bottom:auto}
 <div class="sheet" id="closet" hidden>
   <div class="card" role="dialog" aria-labelledby="closetTitle">
     <div class="colhead"><h2 id="closetTitle">Closet</h2><b id="bank">0 pts</b></div>
-    <p class="note" id="closetNote"></p>
-    <div class="outfit" id="outfitNow"></div>
-    <p class="sub">Shop</p><div class="tiles" id="shopList"></div>
-    <p class="sub">Unlocked by age and surprises</p><div class="tiles" id="wearList"></div>
+    <div class="ctabs" role="tablist">
+      <button role="tab" data-tab="wear" aria-selected="true">Wear</button>
+      <button role="tab" data-tab="shop" aria-selected="false">Shop</button>
+      <button role="tab" data-tab="col" aria-selected="false">Collected</button>
+    </div>
+    <div class="cpane" id="paneWear">
+      <p class="note" id="closetNote"></p>
+      <div class="outfit" id="outfitNow"></div>
+      <div class="tiles" id="wearList"></div>
+    </div>
+    <div class="cpane" id="paneShop" hidden>
+      <p class="note">Spend Good dog points. Outfits you buy go in the pack wardrobe for every dog.</p>
+      <p class="sub">Outfits</p><div class="tiles" id="shopList"></div>
+      <p class="sub">Yard decor</p>
+      <p class="note">Shows up in the yard while your dog naps. Tap something you own to hide or show it.</p>
+      <div class="tiles" id="decorList"></div>
+      <p class="sub">Adoption papers</p>
+      <div class="tiles" id="papersList"></div>
+    </div>
+    <div class="cpane" id="paneCol" hidden>
+      <div class="colhead"><p class="sub" style="margin:0">Pack progress</p><b id="colCount">0 / 0</b></div>
+      <div class="colbar"><i id="colFill"></i></div>
+      <p class="note">Everything your pack has ever unlocked, including pups in the graveyard. Gray shapes are still out there.</p>
+      <p class="sub">Accessories</p><div class="tiles" id="colWear"></div>
+      <p class="sub">Tricks</p><div class="chips" id="colTricks"></div>
+      <p class="sub">Pup looks</p><div class="tiles" id="colLooks"></div>
+    </div>
     <div class="actions"><button class="btn primary" id="closetDone">Done</button></div>
-  </div>
-</div>
-
-<div class="sheet" id="col" hidden>
-  <div class="card" role="dialog" aria-labelledby="colTitle">
-    <div class="colhead"><h2 id="colTitle">Collection</h2><b id="colCount">0 / 0</b></div>
-    <div class="colbar"><i id="colFill"></i></div>
-    <p class="note">Everything any of your pups has unlocked. Gray shapes are still out there.</p>
-    <p class="sub">Accessories</p><div class="tiles" id="colWear"></div>
-    <p class="sub">Tricks</p><div class="chips" id="colTricks"></div>
-    <p class="sub">Pup looks</p><div class="tiles" id="colLooks"></div>
-    <div class="actions"><button class="btn primary" id="colClose">Done</button></div>
   </div>
 </div>
 
@@ -467,18 +480,6 @@ body.pocketed .dimclock{bottom:auto}
   </div>
 </div>
 
-<div class="sheet" id="shop" hidden>
-  <div class="card" role="dialog" aria-labelledby="shopTitle">
-    <div class="colhead"><h2 id="shopTitle">Shop</h2><b id="shopBank">0 pts</b></div>
-    <p class="note">Spend Good dog points here. Outfits are in the Closet.</p>
-    <p class="sub">Yard decor</p>
-    <p class="note">Shows up in the yard while your dog naps. Tap something you own to hide or show it.</p>
-    <div class="tiles" id="decorList"></div>
-    <p class="sub">Adoption papers</p>
-    <div class="tiles" id="papersList"></div>
-    <div class="actions"><button class="btn" id="shopCloset">Open Closet</button><button class="btn primary" id="shopDone">Done</button></div>
-  </div>
-</div>
 
 <div class="sheet" id="trophySheet" hidden>
   <div class="card" role="dialog" aria-labelledby="trophyTitle">
@@ -715,8 +716,8 @@ function rollBox(){
   const pt = store.pet && !store.pet.buried ? store.pet : (store.kennel || [])[0], r = Math.random();
   if(r < 0.07 && !store.goldBone){ store.goldBone = true; store.actUsed = (store.actUsed || []).filter(a => a !== 'goldbone');
     return {icon:'🦴', text:'THE GOLDEN BONE! A secret activity, Golden bone hunt, can now show up in your daily picks.'}; }
-  if(r < 0.22 && pt){ pt.rare = pt.rare || []; const pool = WEAR.filter(w => w.rare && !w.season && !pt.rare.includes(w.id));
-    if(pool.length){ const w = pool[randInt(pool.length)]; pt.rare.push(w.id); return {icon:'✨', text:'Rare find for '+pt.name+': '+w.name+'. Put it on in the Closet.'}; } }
+  if(r < 0.22 && pt){ pt.rare = pt.rare || []; const pool = WEAR.filter(w => w.rare && !w.season && !packRare(w.id));
+    if(pool.length){ const w = pool[randInt(pool.length)]; pt.rare.push(w.id); return {icon:'✨', text:'Rare find for '+pt.name+': '+w.name+'. Any of your dogs can wear it.'}; } }
   if(r < 0.34 && (store.savers || 0) < MAX_SAVERS){ store.savers = (store.savers || 0) + 1; return {icon:'🛟', text:'A streak saver. It covers one missed day.'}; }
   const n = [15,20,20,25,30,40,50][randInt(7)]; earn(n); return {icon:'⭐', text:'+'+n+' Good dog points.'};
 }
@@ -781,7 +782,10 @@ function markDog(){
   d.dog = petId(pt); if(pt.lastWorkKey !== tk){ pt.workDays = (pt.workDays || 0) + 1; pt.lastWorkKey = tk; }
   A.visit = null; setTimeout(checkPack, 2500);
 }
-const owns = (pt, w) => w.cost ? (store.owned || []).includes(w.id) : w.rare ? (pt.rare || []).includes(w.id) : (pt.age || 0) >= w.age;
+/* One pack wardrobe: anything any dog (kennel and graveyard included) has unlocked, every dog can wear. Outfits stay per dog. */
+const packRare = id => allPups().some(p => p && (p.rare || []).includes(id));
+const packAge = () => Math.max(0, ...allPups().filter(Boolean).map(p => p.age || 0));
+const owns = (pt, w) => w.cost ? (store.owned || []).includes(w.id) : w.rare ? packRare(w.id) : packAge() >= w.age;
 if(!store.backupId) store.backupId = newId();
 if(!store.goalMin) store.goalMin = 240;
 // Pups from before looks existed: the first Bort keeps the classic look, later pups get a variation.
@@ -995,12 +999,12 @@ function burstNote(text, ms){
 function rollSurprise(){
   const pt = store.pet; pt.rare = pt.rare || []; pt.tricks = pt.tricks || [];
   // in season, unfound holiday items make surprises likelier and usually win the draw
-  const sn = season(), hol = WEAR.filter(w => w.season && w.season === sn && !pt.rare.includes(w.id));
+  const sn = season(), hol = WEAR.filter(w => w.season && w.season === sn && !packRare(w.id));
   if(Math.random() >= (hol.length ? 0.35 : SURPRISE_ODDS)) return null;
   if(hol.length && Math.random() < 0.6){ const w = hol[Math.floor(Math.random()*hol.length)]; pt.rare.push(w.id);
     return {line:'Holiday drop! '+PUP+' found '+w.name.toLowerCase()+'.', toast:'Holiday drop: '+w.name+'. Put it on in the Closet.'}; }
   const pool = [{kind:'find'}];
-  WEAR.forEach(w => { if(w.rare && !w.season && !pt.rare.includes(w.id)) pool.push({kind:'wear', w}); });
+  WEAR.forEach(w => { if(w.rare && !w.season && !packRare(w.id)) pool.push({kind:'wear', w}); });
   RARE_TRICKS.forEach(t => { if(!pt.tricks.includes(t)) pool.push({kind:'trick', t}); });
   const s = pool[Math.floor(Math.random()*pool.length)];
   if(s.kind === 'wear'){ pt.rare.push(s.w.id); return {line:'Surprise! '+PUP+' found a '+s.w.name.toLowerCase()+'.', toast:'New accessory: '+s.w.name+'. Put it on in the Closet.'}; }
@@ -1316,7 +1320,7 @@ function feed(){
   const now = Date.now(); A.eatStart = now; A.eatUntil = now + 3000; save(); render();
 }
 function dayComplete(d){ return !!d && d.acts.every(a => d.done[a]); }
-function ageUp(key){ const pt = store.pet; if(pt.dead || pt.lastAgedKey === key || store.agedDay === key || !dayComplete(store.days[key])) return; pt.age++; pt.lastAgedKey = key; store.agedDay = key; setTimeout(checkNewDog, 6500); const w = WEAR.find(x => x.age === pt.age); if(w) setTimeout(() => showToast(pt.name+' unlocked the '+w.name+'. Put it on in the Closet.'), 4800); save(); }
+function ageUp(key){ const pt = store.pet; if(pt.dead || pt.lastAgedKey === key || store.agedDay === key || !dayComplete(store.days[key])) return; const top = packAge(); pt.age++; pt.lastAgedKey = key; store.agedDay = key; setTimeout(checkNewDog, 6500); const w = WEAR.find(x => !x.rare && !x.cost && x.age === pt.age && x.age > top); if(w) setTimeout(() => showToast(pt.name+' unlocked the '+w.name+' for the whole pack. Put it on in the Closet.'), 4800); save(); }
 const yrs = n => n + (n === 1 ? ' dog year' : ' dog years');
 const shortDate = t => new Date(t).toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'});
 const sinceFun = now => Math.max(0, now - (store.pet.lastEnriched || now));
@@ -1503,10 +1507,10 @@ function miniPup(look, wear, locked){
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const v = b[y*w+x]; if(!v) continue; if(!locked) g.fillStyle = v === 1 ? C.on : PAL[v]; g.fillRect(x*Px, y*Px, Px-1, Px-1); }
   return c.toDataURL();
 }
-function openCollection(){
+function renderCollection(){
   const got = collected();
   const tile = (img, name, sub, locked) => '<div class="tile'+(locked ? ' locked' : '')+'"><img alt="" src="'+img+'"><span>'+name+'</span><small>'+sub+'</small></div>';
-  $('#colWear').innerHTML = WEAR.map(w => { const ok = got.wear.has(w.id); return tile(miniPup(LOOK0, w.id, !ok), ok || !w.rare ? w.name : '???', ok ? 'Found' : w.season ? 'Holiday drop · '+SEASON_NAMES[w.season] : w.rare ? 'Surprise only' : w.cost ? 'Closet · '+w.cost+' pts' : 'Age '+w.age, !ok); }).join('');
+  $('#colWear').innerHTML = WEAR.map(w => { const ok = got.wear.has(w.id); return tile(miniPup(LOOK0, w.id, !ok), ok || !w.rare ? w.name : '???', ok ? 'Found' : w.season ? 'Holiday drop · '+SEASON_NAMES[w.season] : w.rare ? 'Surprise only' : w.cost ? 'Shop · '+w.cost+' pts' : 'Any dog age '+w.age, !ok); }).join('');
   const allTricks = TRICKS.concat(RARE_TRICKS);
   $('#colTricks').innerHTML = allTricks.map(t => { const ok = got.tricks.has(t); return '<span class="chip '+(ok ? 'on' : 'locked')+'">'+(ok ? t.replace('!','')+' ✓' : '??? · surprise')+'</span>'; }).join('');
   const keys = Object.keys(TRAIT_NAMES).filter(k => LOOKS[k.split(':')[0]]);
@@ -1514,7 +1518,6 @@ function openCollection(){
     return tile(miniPup(look, null, !ok), ok ? TRAIT_NAMES[k] : '???', ok ? 'Seen' : 'Future pup', !ok); }).join('');
   const total = WEAR.length + allTricks.length + keys.length, have = got.wear.size + got.tricks.size + got.traits.size;
   $('#colCount').textContent = have+' / '+total; $('#colFill').style.width = (have/total*100)+'%';
-  openSheet('#col');
 }
 const CFG = window.SITSTAY_CONFIG || null;
 const canPush = () => !!CFG && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -2619,10 +2622,12 @@ const PALS = [{ears:'fold', tail:'straight', mark:'spots', snout:'long', size:1,
 // The little pal is drawn as a filled silhouette: an outline that small breaks up into stray pixels.
 // Your kennel dogs come to the park in place of the regulars (first kennel dog replaces the Dalmatian, and so on).
 function pal(i, x, y, o){
-  const sv = {look:store.pet.look, hop:A.hopStart, bx:A.bx, bf:A.bf}, k = store.kennel && store.kennel[i];
+  const sv = {look:store.pet.look, outfit:store.pet.outfit, hop:A.hopStart, bx:A.bx, bf:A.bf}, k = store.kennel && store.kennel[i];
   store.pet.look = k ? Object.assign({}, LOOK0, k.look) : Object.assign({}, LOOK0, PALS[i]); A.hopStart = -1e9;
-  try{ bort(x, y, Object.assign({noWear:true, solid:true, fill:!k && i === 1}, o)); }
-  finally{ store.pet.look = sv.look; A.hopStart = sv.hop; A.bx = sv.bx; A.bf = sv.bf; }
+  // kennel dogs come dressed in their own outfit; the park regulars stay undressed
+  if(k) store.pet.outfit = Object.assign({}, outfitOf(k));
+  try{ bort(x, y, Object.assign({noWear:!k, solid:true, fill:!k && i === 1}, o)); }
+  finally{ store.pet.look = sv.look; store.pet.outfit = sv.outfit; A.hopStart = sv.hop; A.bx = sv.bx; A.bf = sv.bf; }
 }
 /* Seven park scenes. Stepping by 3 through 7 visits every scene before any repeats, in a mixed-up order. */
 const PARK_SCENES = 7;
@@ -3092,7 +3097,7 @@ function renderCloset(){
   const pt = store.pet, bank = store.bank || 0;
   $('#bank').textContent = bank+' pts';
   const of = outfitOf(pt);
-  $('#closetNote').textContent = 'Earn points from play, games and every finished enrichment activity (+'+ACT_BANK+'). '+pt.name+' can wear one thing per slot: head, face, neck, body and feet. Tap to put it on, tap again to take it off.';
+  $('#closetNote').textContent = 'The pack wardrobe: anything one dog unlocks, every dog can wear. '+pt.name+' can wear one thing per slot: head, face, neck, body and feet. Tap to put it on, tap again to take it off. Each dog keeps its own outfit, even at the dog park.';
   $('#outfitNow').innerHTML = '<img alt="" src="'+miniPup(pt.look || LOOK0, of, false)+'"><div>'+SLOTS.map(k => '<span><b>'+SLOT_NAMES[k]+'</b> '+(of[k] ? esc(WEAR.find(w => w.id === of[k]).name) : '·')+'</span>').join('')+'</div>';
   const tile = w => {
     const ok = owns(pt, w), on = wearing(pt, w.id), buy = !ok && w.cost, afford = buy && bank >= w.cost;
@@ -3100,8 +3105,9 @@ function renderCloset(){
     return '<button class="tile'+(ok ? '' : ' locked')+(afford ? ' buy' : '')+'" data-wear="'+w.id+'" aria-pressed="'+on+'"'+(ok || afford ? '' : ' disabled')+'><img alt="" src="'+miniPup(pt.look || LOOK0, w.id, !ok && !afford)+'"><span>'+(ok || !w.rare ? w.name : '???')+'</span><small>'+sub+'</small></button>';
   };
   $('#shopList').innerHTML = WEAR.filter(w => w.cost).map(tile).join('');
-  $('#wearList').innerHTML = WEAR.filter(w => !w.cost).map(tile).join('');
-  document.querySelectorAll('#closet button.tile').forEach(b => b.addEventListener('click', () => {
+  const mine = WEAR.filter(w => owns(pt, w)), rest = WEAR.filter(w => !w.cost && !owns(pt, w));
+  $('#wearList').innerHTML = (mine.length ? mine.map(tile).join('') : '<p class="empty" style="grid-column:1/-1">Nothing yet. Age-ups, surprises and the Shop tab fill this up.</p>') + (rest.length ? '<p class="sub" style="grid-column:1/-1">Still to unlock</p>' + rest.map(tile).join('') : '');
+  document.querySelectorAll('#closet button.tile[data-wear]').forEach(b => b.addEventListener('click', () => {
     const w = WEAR.find(x => x.id === b.dataset.wear);
     if(!owns(pt, w)){
       if(!w.cost || (store.bank || 0) < w.cost) return;
@@ -3110,6 +3116,7 @@ function renderCloset(){
     } else { const of = outfitOf(pt), k = slotOf(w.id); if(of[k] === w.id) delete of[k]; else of[k] = w.id; }
     save(); renderCloset(); dirty = true;
   }));
+  renderShop(); renderCollection();
 }
 $('#openMenu').addEventListener('click', () => { $('#wakeInfo').textContent = wakeStatus(); openSheet('#menu'); });
 
@@ -3215,7 +3222,9 @@ $('#statsCopy').addEventListener('click', async () => {
   $('#statsCopy').textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => { $('#statsCopy').textContent = 'Copy'; }, 1800);
 });
 $('#menu').addEventListener('click', e => { if(e.target === e.currentTarget || e.target.closest('.menu .btn')) closeSheet('#menu'); });
-$('#openCloset').addEventListener('click', () => { renderCloset(); openSheet('#closet'); });
+function closetTab(t){ document.querySelectorAll('.ctabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t))); $('#paneWear').hidden = t !== 'wear'; $('#paneShop').hidden = t !== 'shop'; $('#paneCol').hidden = t !== 'col'; }
+document.querySelectorAll('.ctabs [data-tab]').forEach(b => b.addEventListener('click', () => closetTab(b.dataset.tab)));
+$('#openCloset').addEventListener('click', () => { closetTab('wear'); renderCloset(); openSheet('#closet'); });
 $('#closetDone').addEventListener('click', () => closeSheet('#closet'));
 $('#closet').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#closet'); });
 /* Paw-print week: last 7 days, a bright paw for every day all three activities got done. */
@@ -3229,9 +3238,6 @@ function renderPaws(){
   $('#paws').setAttribute('aria-label', on.filter(Boolean).length+' of the last 7 days fully done');
 }
 $('#gravesClose').addEventListener('click', () => closeSheet('#graves'));
-$('#openCol').addEventListener('click', openCollection);
-$('#colClose').addEventListener('click', () => closeSheet('#col'));
-$('#col').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#col'); });
 $('#graves').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#graves'); });
 $('#clean').addEventListener('click', clean);
 $('#vPet').addEventListener('click', () => visitDo('pet'));
@@ -3248,7 +3254,7 @@ $('#boxNext').addEventListener('click', openBoxSheet);
 $('#boxLater').addEventListener('click', () => closeSheet('#boxSheet'));
 /* Shop: yard decor and adoption papers. */
 function renderShop(){
-  const bank = store.bank || 0; $('#shopBank').textContent = bank+' pts';
+  const bank = store.bank || 0; $('#bank').textContent = bank+' pts';
   $('#decorList').innerHTML = DECOR.map(it => {
     const own = (store.decor || []).includes(it.id), on = hasDecor(it.id), afford = !own && bank >= it.cost;
     const sub = own ? (on ? 'Showing · tap to hide' : 'Hidden · tap to show') : afford ? 'Buy · '+it.cost+' pts' : it.cost+' pts · need '+(it.cost - bank)+' more';
@@ -3262,18 +3268,14 @@ function renderShop(){
     const it = DECOR.find(x => x.id === b.dataset.decor); store.decor = store.decor || []; store.decorOff = store.decorOff || [];
     if(!store.decor.includes(it.id)){ if((store.bank || 0) < it.cost) return; store.bank -= it.cost; store.decor.push(it.id); beep(SFX.tick); showToast(it.name+' is in the yard!'); }
     else if(store.decorOff.includes(it.id)) store.decorOff = store.decorOff.filter(x => x !== it.id); else store.decorOff.push(it.id);
-    save(); renderShop(); dirty = true;
+    save(); renderCloset(); dirty = true;
   }));
   const bp = $('#buyPapers'); if(bp) bp.addEventListener('click', () => {
     const c = PAPERS[store.papers || 0]; if(c == null || (store.bank || 0) < c || dogSlots() >= 5) return;
-    store.bank -= c; store.papers = (store.papers || 0) + 1; store.slotsSeen = dogSlots(); beep(SFX.best); save(); renderShop();
+    store.bank -= c; store.papers = (store.papers || 0) + 1; store.slotsSeen = dogSlots(); beep(SFX.best); save(); renderCloset();
     showToast('A new dog spot is open. Adopt from the Kennel.');
   });
 }
-$('#openShop').addEventListener('click', () => { renderShop(); openSheet('#shop'); });
-$('#shopDone').addEventListener('click', () => closeSheet('#shop'));
-$('#shopCloset').addEventListener('click', () => { closeSheet('#shop'); renderCloset(); openSheet('#closet'); });
-$('#shop').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#shop'); });
 /* Trophy shelf: records and award counts. */
 function openTrophies(){
   const r = store.rec, t = store.trophy, wk = weekOf(todayKey()), n = weekFull(wk);
