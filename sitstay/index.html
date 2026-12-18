@@ -237,6 +237,14 @@ body.pocketed .dimclock{bottom:auto}
   body.stand .shell{right:max(12px,env(safe-area-inset-right,0px));width:auto}
   body.stand .brand{display:none}
   body.stand .standbar{display:flex}
+  /* Sideways dim and pocket lock: clock sits in the right-hand column, slide-to-unlock under it, Bort's screen stays clear */
+  body.dim .dimclock{left:calc(max(12px,env(safe-area-inset-left,0px)) + 58vw + 14px);right:max(12px,env(safe-area-inset-right,0px));bottom:auto}
+  .pocket .slide{left:calc(max(12px,env(safe-area-inset-left,0px)) + 58vw + 14px + (100vw - 58vw - 26px - max(12px,env(safe-area-inset-left,0px)) - max(12px,env(safe-area-inset-right,0px)))/2);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(280px,34vw)}
+  /* Stand mode fills the phone, so the stretch clock already shows in the stand bar */
+  body.stand.dim .dimclock{display:none}
+  body.stand .pocket .slide{left:50%;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:min(260px,30vw);height:48px}
+  body.stand .pocket .knob{width:40px;height:40px}
+  body.stand.pocketed .shell::after{content:none}
 }
 #standBtn{display:none}
 @media (orientation: landscape) and (max-height: 600px){ #standBtn{display:inline-block} }
@@ -1593,10 +1601,15 @@ function setDim(on){
   if(on){ lastShift = Date.now(); placeDimClock(); updateDimClock(); } else { $('.shell').style.transform = ''; $('#dimClock').style.transform = ''; }
 }
 // Pin the dim clock just under Bort's screen so it can never sit on top of him, whatever the screen height.
+const SIDEWAYS = window.matchMedia('(orientation: landscape) and (max-height: 600px)');
+SIDEWAYS.addEventListener('change', () => { resize(); placeDimClock(); });
 function placeDimClock(){
   if(!dimmed) return;
   const r = $('.shell').getBoundingClientRect(), dc = $('#dimClock');
-  dc.style.top = Math.round(r.bottom + 28) + 'px'; dc.style.bottom = 'auto';
+  // sideways: the screen fills the left side, so center the clock in the right-hand column
+  if(SIDEWAYS.matches) dc.style.top = Math.round((window.innerHeight - dc.offsetHeight)/2 - 20) + 'px';
+  else dc.style.top = Math.round(r.bottom + 28) + 'px';
+  dc.style.bottom = 'auto';
 }
 let lastClock = 0, lastShift = 0;
 function updateDimClock(){
@@ -1621,7 +1634,8 @@ function resize(){
   const r = cv.parentElement.getBoundingClientRect(); DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = r.width; H = r.height; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0); ctx.imageSmoothingEnabled = false;
-  P = Math.max(2, Math.min(Math.floor(W/66), Math.floor(H/48)));   // fit the height too, so a short sideways screen doesn't crop the scene LW = Math.floor(W/P); LH = Math.floor(H/P);
+  P = Math.max(2, Math.min(Math.floor(W/66), Math.floor(H/48)));   // fit the height too, so a short sideways screen doesn't crop the scene
+  LW = Math.floor(W/P); LH = Math.floor(H/P);
   OX = Math.floor((W - LW*P)/2); OY = Math.floor((H - LH*P)/2);
   GY = Math.max(34, Math.floor(LH*0.78)); buf = new Uint8Array(LW*LH); mk.width = LW; mk.height = LH; buildGhost(); dirty = true;
 }
