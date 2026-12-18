@@ -410,7 +410,7 @@ body.pocketed .dimclock{bottom:auto}
 <div class="sheet" id="stats" hidden>
   <div class="card" role="dialog" aria-labelledby="statsTitle">
     <h2 id="statsTitle">Share stats with Claude</h2>
-    <p class="note">A plain-text summary of your last 14 days. Nothing is sent anywhere. Copy it and paste it into a chat with Claude when you want ideas based on how you actually use SitStay.</p>
+    <p class="note">A plain-text summary of your last 14 days, plus which buttons and screens you use and which you never touch. Nothing is sent anywhere. Copy it and paste it into a chat with Claude when you want ideas based on how you actually use SitStay.</p>
     <textarea class="statsbox" id="statsText" readonly rows="12"></textarea>
     <div class="actions"><button class="btn" id="statsDone">Done</button><button class="btn primary" id="statsCopy">Copy</button></div>
   </div>
@@ -3210,6 +3210,44 @@ function updateStand(now){
     $('#standSub').textContent = 'this stretch · '+fmt(d.focusMs)+' today · '+ACTS[a].name+(d.done[a] ? ' done ✓' : ' done in '+Math.max(1, Math.ceil(left/MIN))+' min');
   } else { $('#standClock').textContent = fmt(d.focusMs); $('#standSub').textContent = store.mode === 'ended' ? 'focus today · day ended' : 'focus today · start your day to begin'; }
 }
+/* Feature use: counts every button tap and screen opened, so Claude can tell what gets used and what doesn't.
+   Stays on the phone (and in the regular backup). Shows up in Share stats with Claude. */
+const USE_NAMES = {buyPapers:'Buy adoption papers', boxBtn:'Mystery box button', boxOpen:'Open a mystery box', primary:'Start day'};
+const NO_TRACK = /(Done|Close|Cancel)$|^(statsCopy|sumClose)$/;
+function useKey(b){
+  if(b.id === 'primary' || b.id === 'secondary') return b.textContent.trim() || b.id;
+  if(b.id && b.id.startsWith('act-')) return 'Pick an activity card';
+  if(b.id) return b.id;
+  if(b.dataset.tab) return 'Closet tab: '+b.dataset.tab;
+  if(b.dataset.wear) return 'Closet: put on / buy outfit';
+  if(b.dataset.decor) return 'Shop: yard decor';
+  if(b.dataset.stat != null) return 'Kennel: dog stat card';
+  const t = (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g,' ').slice(0, 40);
+  return t || null;
+}
+function track(key, label){
+  if(!key) return;
+  const u = store.usage = store.usage || {since:todayKey(), f:{}}; const r = u.f[key] = u.f[key] || {n:0};
+  r.n++; r.last = todayKey(); if(label) r.t = label; save();
+}
+document.addEventListener('click', e => {
+  if(e.defaultPrevented) return;   // a tap that only woke the dim screen
+  const b = e.target.closest('button'); if(!b || b.disabled) return;
+  const k = useKey(b); if(!k || NO_TRACK.test(k)) return;
+  track(k, USE_NAMES[b.id] || (b.id && !b.id.startsWith('act-') ? (b.textContent.trim().replace(/\s+/g,' ').slice(0,40) || b.getAttribute('aria-label') || '') : ''));
+}, true);
+SIDEWAYS.addEventListener('change', () => { if(SIDEWAYS.matches) track('Turned phone sideways'); });
+function usageLines(){
+  const u = store.usage; if(!u) return ['Feature use: tracking just started.'];
+  const name = (k, r) => r.t && r.t !== k ? r.t+' ('+k+')' : k;
+  const rows = Object.entries(u.f).sort((a, b) => b[1].n - a[1].n);
+  const out = ['Feature use since '+u.since+' (button taps, most used first; last = last day used):'];
+  rows.forEach(([k, r]) => out.push('- '+name(k, r)+': '+r.n+' · last '+r.last));
+  const never = [...document.querySelectorAll('button[id]')].map(b => b.id).filter(id => !id.startsWith('act-') && !NO_TRACK.test(id) && !['rest','vet','adoptGo','restoreBtn','primary','secondary'].includes(id) && !u.f[id]);
+  const label = id => { if(USE_NAMES[id]) return USE_NAMES[id]+' ('+id+')'; const b = document.getElementById(id); const t = (b.textContent || b.getAttribute('aria-label') || '').trim().replace(/\s+/g,' '); return t && t !== id ? t+' ('+id+')' : id; };
+  out.push('Never used since '+u.since+': '+(never.length ? [...new Set(never)].map(label).join(', ') : 'nothing, everything got used'));
+  return out;
+}
 /* Stats for Claude: a readable summary the user copies themselves. Nothing leaves the phone. */
 function statsText(){
   const lines = [], pt = store.pet, of = outfitOf(pt), today = new Date();
@@ -3226,6 +3264,7 @@ function statsText(){
     const done = (d.acts || []).map(a => (ACTS[a] ? ACTS[a].name : a)+(d.done[a] ? ' ✓' : ' ('+Math.floor((d.actMs[a] || 0)/MIN)+'m)')).join(', ');
     lines.push([k, fmt(d.focusMs || 0), fmt(d.longestMs || 0), d.sessions || 0, (d.leaves || 0)+' ('+fmt(d.awayMs || 0)+')', done, d.meals || 0, d.poops || 0, (d.playPts || 0)+'/'+(d.gamePts || 0)+'/'+(d.catchPts || 0)].join(' | '));
   }
+  lines.push(''); usageLines().forEach(l => lines.push(l));
   return lines.join('\n');
 }
 $('#openStats').addEventListener('click', () => { closeSheet('#menu'); $('#statsText').value = statsText(); openSheet('#stats'); });
