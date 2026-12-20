@@ -1919,11 +1919,15 @@ function bortWear(wear, head, ink){
     poly([-14,9, -8,10, -10,22, -16,21]);       // tail down the chest
     cut(() => { g.lineWidth = 1.5; cline(-10,7.5, -9,12); cline(-2,8.5, -1.5,12.5); cline(-15,15.5, -9,16.5); });   // stripes
   } else if(wear === 'santa'){
-    g.beginPath(); g.moveTo(-15,-11); g.quadraticCurveTo(-12,-34, -3,-38); g.quadraticCurveTo(-14,-38, -22,-29);   // tall cone flopping back
-    g.lineTo(-19,-27); g.quadraticCurveTo(-11,-30, -8,-30); g.quadraticCurveTo(0,-26, 5,-11); g.closePath(); g.fill();
-    dot(-22,-28,3.4);                           // pom-pom on the floppy tip
-    g.fillRect(-18,-14,26,6);                   // fur cuff
-    cut(() => { g.fillRect(-16,-12.5,22,3); dot(-22,-28,1.8); });   // white fur reads as hollow
+    // one chunky slouched cone that covers both ears, a thick fur brim, and a big pom-pom hanging off the back
+    g.beginPath(); g.moveTo(10,-13);
+    g.quadraticCurveTo(9,-30, -2,-36);          // front edge up to a low, soft peak
+    g.quadraticCurveTo(-14,-39, -22,-28);        // over the top and slouching down the back
+    g.lineTo(-16,-25);                           // underside of the slouch (kept thick so it never thins to a squiggle)
+    g.quadraticCurveTo(-16,-19, -19,-13); g.closePath(); g.fill();
+    dot(-22,-25,4.6);                            // pom-pom
+    g.beginPath(); g.roundRect ? g.roundRect(-20,-17,32,8,4) : g.rect(-20,-17,32,8); g.fill();   // fur brim
+    cut(() => { g.beginPath(); g.roundRect ? g.roundRect(-18,-15,28,4,2) : g.rect(-18,-15,28,4); g.fill(); dot(-22,-25,2.9); });   // white fur
   } else if(wear === 'antlers'){
     g.lineWidth = 2.6; g.lineCap = 'round';
     const ant = (x,y,dx) => { g.beginPath(); g.moveTo(x,y); g.lineTo(x+dx,y-24); g.moveTo(x+dx*0.45,y-11); g.lineTo(x+dx*0.45-6,y-16); g.moveTo(x+dx*0.8,y-19); g.lineTo(x+dx*0.8+5,y-24); g.stroke(); };
@@ -1989,15 +1993,26 @@ function bortBodyWear(wear, ink){
       for(let y=0;y<LH;y++) for(let x=(y%2);x<LW;x+=2) g.fillRect(x,y,1,1);
       g.restore(); }
   } else if(wear === 'sweater'){
-    let pts;
-    if(P === 'sit') pts = [-9,-35, 7,-35, 11,-24, 9,-12, -10,-11, -12,-24];
-    else if(P === 'lie') pts = [-13,-21, 15,-22, 17,-13, 14,-5, -12,-5, -15,-13];
-    else { if(BODY.bow){ g.translate(-20,-20); g.rotate(0.2); g.translate(20,20); } pts = [-13,-31, 8,-31, 18,-29, 23,-22, 20,-15, 13,-13, -13,-13, -16,-22]; }
-    poly(pts);
-    const xs = [], ys = []; for(let i=0;i<pts.length;i+=2){ xs.push(pts[i]); ys.push(pts[i+1]); }
-    const x0 = Math.min(...xs) + 2, x1 = Math.max(...xs) - 2, ym = (Math.min(...ys) + Math.max(...ys))/2;
-    cut(() => { g.lineWidth = 1.3; g.beginPath(); for(let x=x0, i=0; x<=x1; x+=3, i++) g[i ? 'lineTo' : 'moveTo'](x, ym + (i % 2 ? -1.6 : 1.6)); g.stroke();   // zigzag knit band
-      for(let x=x0+2; x<x1-1; x+=5){ g.beginPath(); g.arc(x, ym - 5, 0.9, 0, Math.PI*2); g.fill(); g.beginPath(); g.arc(x+2.5, ym + 5, 0.9, 0, Math.PI*2); g.fill(); } });   // snowflake dots
+    // torso tube that runs up the chest to the neck, plus little sleeves on the front legs.
+    // The knit pattern (collar, cuffs, Fair Isle band) is laid on pixel by pixel in bort() so it stays crisp.
+    const T = g.getTransform(), at = (x,y) => T.transformPoint(new DOMPoint(x,y));
+    let torso, sleeves = [];
+    if(P === 'sit'){
+      torso = [-10,-37, 8,-38, 13,-27, 11,-13, -9,-12, -13,-24];
+      sleeves = [[2,-16, 9,-16, 9,-7, 2,-7], [10,-17, 16,-17, 16,-8, 10,-8]];
+      BODY.knit = {sit:true, top:at(0,-36).y, bot:at(0,-13).y, mid:at(0,-24).y};
+    } else if(P === 'lie'){
+      torso = [-14,-21, 10,-23, 20,-25, 21,-12, 14,-4, -13,-4, -16,-12];
+      BODY.knit = {front:at(19,-12).x, back:at(-14,-12).x, mid:at(0,-12).y, bot:at(0,-4).y};
+    } else {
+      if(BODY.bow){ g.translate(-20,-20); g.rotate(0.2); g.translate(20,20); }
+      const T2 = g.getTransform(), at2 = (x,y) => T2.transformPoint(new DOMPoint(x,y));
+      torso = [-15,-31, 6,-32, 14,-34, 21,-31, 24,-22, 21,-14, 12,-12, -15,-12, -18,-21];
+      const bw = BODY.bow ? 6 : 0;
+      sleeves = [[5,-16+bw, 12,-16+bw, 12+bw*1.2,-5+bw*0.6, 5+bw*1.2,-5+bw*0.6], [14,-16+bw, 21,-16+bw, 21+bw*1.2,-5+bw*0.6, 14+bw*1.2,-5+bw*0.6]];   // short sleeves on the front legs
+      BODY.knit = {front:at2(22,-22).x, back:at2(-16,-22).x, mid:at2(0,-22).y, bot:at2(0,-13).y};
+    }
+    poly(torso); sleeves.forEach(poly);
   } else if(wear === 'batwings'){
     const [bx, by] = P === 'sit' ? [-4,-31] : P === 'lie' ? [-2,-19] : [-2,-28];
     if(P !== 'sit' && P !== 'lie' && BODY.bow){ g.translate(-20,-20); g.rotate(0.2); g.translate(20,20); }
@@ -2015,6 +2030,29 @@ function bortBodyWear(wear, ink){
     cut(() => { g.lineWidth = 1.4; if(P === 'sit') { cline(4,-27, -8,-8); cline(8,-30, -2,-12); } else if(P === 'lie') { cline(6,-23, -18,-14); cline(10,-23, -8,-16); } else { cline(6,-28, -16,-16); cline(-2,-28, -22,-18); } });   // folds
   }
   g.restore();
+}
+/* Ugly-sweater knit, laid on pixel by pixel: white ribbed collar and cuffs, and a Fair Isle band of
+   white diamonds with red centers between two red stripes. On the lock screen the white parts go clear. */
+function knitSweater(S, x0, x1, y0, y1, COL){
+  const K = BODY.knit, W = ci('#FFFFFF'), R = ci('#D8473B');
+  const inner = i => S(i) && S(i-1) && S(i+1) && S(i-LW) && S(i+LW);
+  const dir = K.sit ? 0 : (K.front >= K.back ? 1 : -1), mid = Math.round(K.mid), bot = Math.round(K.bot);
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const i = y*LW+x; if(!inner(i)) continue;
+    let c = 0;
+    if(!inner(i+LW) && (K.sit || y > bot)) c = W;                       // sleeve cuffs (and the hem when sitting)
+    else if(K.sit && !inner(i-LW)) c = W;                                // collar when sitting
+    else if(!K.sit && y <= bot && (!S(i+dir) || !S(i+dir*2))) c = W;     // collar at the neck end
+    else if(!K.sit && y <= bot && !inner(i-dir)) c = W;                  // hem at the back end
+    else if(K.sit || y <= bot){
+      const dy = y - mid, q = ((x % 4) + 4) % 4;
+      if(dy === 0) c = q === 2 ? R : q % 2 ? W : 0;
+      else if(Math.abs(dy) === 1) c = q === 2 ? W : 0;
+      else if(Math.abs(dy) === 3) c = R;
+    }
+    if(!c) continue;
+    buf[i] = COL ? c : (c === W ? 0 : 1);
+  }
 }
 function bort(cx, foot, o){
   o = o || {};
@@ -2055,6 +2093,7 @@ function bort(cx, foot, o){
       // color: ink rim, main color fill, cut-out details in the accent color
       if(S(i)) buf[i] = (!S(i-1) || !S(i+1) || !S(i-LW) || !S(i+LW)) ? 1 : k ? mainI : accI;
       else if(k) buf[i] = 1; }
+    if(item === 'sweater' && BODY.knit) knitSweater(S, x0, x1, y0, y1, COL);
   }
   const glasses = worn.some(id => slotOf(id) === 'face');
   if(eye && FILL){
