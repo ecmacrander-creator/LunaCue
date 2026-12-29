@@ -425,6 +425,7 @@
         <div class="progress-line" id="progressLine"></div>
         <div class="progress-sub" id="progressSub"></div>
         <div class="next-ms" id="nextMs"></div>
+        <div class="size-hint">Tap a filled blob to remove it.</div>
         <div class="jar-actions">
           <button id="undoBtn">Undo last</button>
           <button id="resetBtn">Reset jar</button>
@@ -506,7 +507,7 @@ const EMILY_MILESTONES = [
 ];
 
 function blankJar(){
-  return {tasks:[], milestones:[], progress:[], size:DEFAULT_SIZE,
+  return {tasks:[], milestones:[], progress:[], removed:[], size:DEFAULT_SIZE,
           meta:{goal:"",start:"",end:"",celebrate:""}};
 }
 
@@ -641,8 +642,8 @@ async function sSet(rawKey, val){
 /* ---------- merge, so two people adding at once never lose blobs ---------- */
 function entryKey(e){ return e.uid || (e.ts + ':' + e.taskId); }
 
-function mergeProgress(a, b){
-  const seen = new Set();
+function mergeProgress(a, b, removed){
+  const seen = new Set(removed || []);   // removed blobs stay removed
   const out = [];
   [...(a||[]), ...(b||[])].forEach(e=>{
     const k = entryKey(e);
@@ -650,6 +651,22 @@ function mergeProgress(a, b){
   });
   out.sort((x,y)=> (x.ts||0) - (y.ts||0));
   return out;
+}
+
+// Take blobs out and remember which ones, so another phone can't add them back
+async function removeBlobs(entries){
+  if(!entries.length) return;
+  const id = currentJar, jar = jars[id];
+  const keys = entries.map(entryKey);
+  const drop = new Set(keys);
+  jar.removed = [...new Set([...jar.removed, ...keys])];
+  jar.progress = jar.progress.filter(p=>!drop.has(entryKey(p)));
+  renderTaskList();
+  renderJarSvg();
+  const remote = await sGet(id+':removed');
+  jar.removed = [...new Set([...jar.removed, ...(remote || [])])];
+  await sSet(id+':removed', jar.removed);      // removal list first, then the jar
+  await sSet(id+':progress', jar.progress);
 }
 
 async function loadJar(id){
@@ -665,7 +682,8 @@ async function loadJar(id){
 
   d.tasks      = t    || legacy[0] || (id==='emily' ? EMILY_TASKS : []);
   d.milestones = m    || legacy[1] || (id==='emily' ? EMILY_MILESTONES : []);
-  d.progress   = p    || legacy[2] || [];
+  d.removed    = (await sGet(id+':removed')) || [];
+  d.progress   = mergeProgress(p || legacy[2] || [], [], d.removed);
   d.meta       = meta || legacy[3] || d.meta;
   jars[id] = d;
   return d;
@@ -869,11 +887,21 @@ function renderJarSvg(){
   const filled = J().progress;
   jarBlobs.forEach((b,i)=>{
     const on = i < filled.length;
-    svg.appendChild(svgEl('path',{
+    const shape = svgEl('path',{
       d: blobPath(b.x,b.y,b.r,b.seed),
       fill: on ? filled[i].color : 'none',
       stroke: INK, 'stroke-width':1.8, 'stroke-linejoin':'round'
-    }));
+    });
+    if(on){
+      const entry = filled[i];
+      shape.style.cursor = 'pointer';
+      shape.addEventListener('click', ()=>{
+        const task = J().tasks.find(t=>t.id === entry.taskId);
+        const what = task && task.label ? ` for "${task.label}"` : '';
+        if(confirm(`Remove this blob${what}?`)) removeBlobs([entry]);
+      });
+    }
+    svg.appendChild(shape);
   });
 
   // milestone lines
@@ -921,9 +949,9 @@ function taskEntries(taskId){
   J().progress.forEach(p=>{
     if(p.taskId !== taskId) return;
     if(p.batch && cur && cur.batch === p.batch){
-      cur.count++; cur.uids.push(p.uid);
+      cur.count++; cur.uids.push(entryKey(p));
     } else {
-      cur = {batch:p.batch || null, ts:p.ts, count:1, uids:[p.uid], color:p.color};
+      cur = {batch:p.batch || null, ts:p.ts, count:1, uids:[entryKey(p)], color:p.color};
       out.push(cur);
     }
   });
@@ -974,10 +1002,7 @@ function renderLog(taskId, container){
     rm.title = 'Remove this entry';
     rm.addEventListener('click', ()=>{
       const drop = new Set(e.uids);
-      jars[currentJar].progress = J().progress.filter(p=>!drop.has(p.uid));
-      saveProgress();
-      renderTaskList();
-      renderJarSvg();
+      removeBlobs(J().progress.filter(p=>drop.has(entryKey(p))));
     });
 
     row.append(dot, when, amt, rm);
@@ -1361,19 +1386,14 @@ document.getElementById('undoBtn').addEventListener('click', ()=>{
   const prog = J().progress;
   if(prog.length === 0) return;
   const last = prog[prog.length-1];
-  if(last.batch){
-    // a super task added several blobs at once — take the whole set back
-    let n = 0;
-    while(prog.length && prog[prog.length-1].batch === last.batch){ prog.pop(); n++; }
-    if(n > 1) setStatus(`Removed ${n} blobs from that entry`, 4000);
-  } else {
-    prog.pop();
-  }
-  saveProgress(); renderJarSvg();
+  // a super task added several blobs at once, so take the whole set back
+  const gone = last.batch ? prog.filter(p=>p.batch === last.batch) : [last];
+  removeBlobs(gone);
+  if(gone.length > 1) setStatus(`Removed ${gone.length} blobs from that entry`, 4000);
 });
 document.getElementById('resetBtn').addEventListener('click', ()=>{
   if(confirm(`Clear every filled blob in ${jarName(currentJar)}? This cannot be undone.`)){
-    jars[currentJar].progress = []; saveProgress(); renderJarSvg();
+    removeBlobs(J().progress.slice());
   }
 });
 
@@ -1611,14 +1631,16 @@ async function refreshFromCloud(){
     const ids = currentJar ? [currentJar] : jarIds();
 
     for(const id of ids){
-      const [rp, rt, rm, rs] = await Promise.all([
-        sGet(id+':progress'), sGet(id+':tasks'), sGet(id+':milestones'), sGet(id+':size')
+      const [rp, rt, rm, rs, rx] = await Promise.all([
+        sGet(id+':progress'), sGet(id+':tasks'), sGet(id+':milestones'), sGet(id+':size'), sGet(id+':removed')
       ]);
       const local = jars[id] || blankJar();
       if(rs && clampSize(rs) !== local.size){ local.size = clampSize(rs); changed = true; }
-      const merged = mergeProgress(local.progress, rp || []);
-      if(merged.length !== local.progress.length){ local.progress = merged; changed = true;
-        if(merged.length !== (rp||[]).length) sSet(id+':progress', merged); }
+      local.removed = [...new Set([...local.removed, ...(rx || [])])];
+      const merged = mergeProgress(local.progress, rp || [], local.removed);
+      const keysOf = list => list.map(entryKey).sort().join();
+      if(keysOf(merged) !== keysOf(local.progress)){ local.progress = merged; changed = true; }
+      if(keysOf(merged) !== keysOf(rp || [])) sSet(id+':progress', merged);
       if(rt && JSON.stringify(rt) !== JSON.stringify(local.tasks)){ local.tasks = rt; changed = true; }
       if(rm && JSON.stringify(rm) !== JSON.stringify(local.milestones)){ local.milestones = rm; changed = true; }
       jars[id] = local;
@@ -1841,12 +1863,19 @@ document.getElementById('restoreFile').addEventListener('change', async (e)=>{
     if(!entry){ entry = {id:src.id || ('jar'+Date.now()+Math.floor(Math.random()*999)), name:src.name}; list.push(entry); }
     entry.name = src.name;
     const d = blankJar();
+    const old = await loadJar(entry.id);
+    d.removed = [...new Set([...old.removed, ...old.progress.map(entryKey)])];
     d.size = clampSize(src.size || DEFAULT_SIZE);
     d.meta = src.meta || d.meta;
     d.tasks = Array.isArray(src.tasks) ? src.tasks : [];
     d.milestones = Array.isArray(src.milestones) ? src.milestones : [];
-    d.progress = Array.isArray(src.progress) ? src.progress : [];
+    // fresh ids, so blobs removed earlier can come back from a backup
+    const batches = {};
+    const newId = ()=> Math.random().toString(36).slice(2,10);
+    d.progress = (Array.isArray(src.progress) ? src.progress : []).map(e=>
+      Object.assign({}, e, {uid:newId(), batch: e.batch ? (batches[e.batch] = batches[e.batch] || 'b'+newId()) : e.batch}));
     jars[entry.id] = d;
+    await sSet(entry.id+':removed', d.removed);
     await Promise.all([
       sSet(entry.id+':size', d.size), sSet(entry.id+':meta', d.meta),
       sSet(entry.id+':tasks', d.tasks), sSet(entry.id+':milestones', d.milestones),
