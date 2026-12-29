@@ -1604,10 +1604,14 @@ async function syncPings(){
   if(!store.push) return;
   const pt = store.pet, d = day();
   const lunch = !pt.dead && d.meals === 1 && d.nextHunger ? d.nextHunger : 0;
-  const sig = [pt.name, pt.lastFed, pt.dead, lunch].join('|'); if(sig === lastSync) return; lastSync = sig;
+  const sig = [pt.name, pt.lastFed, pt.lastEnriched, pt.dead, lunch].join('|'); if(sig === lastSync) return; lastSync = sig;
   await ping('lunch', lunch, pt.name+' is hungry for lunch. Open SitStay to feed '+pt.name+'.');
   await ping('weak', pt.dead ? 0 : pt.lastFed + 2*DAY, pt.name+" hasn't eaten in 2 days. Feed "+pt.name+' before day 3.');
   await ping('last', pt.dead ? 0 : pt.lastFed + 3*DAY - 6*3600000, 'Last chance: '+pt.name+' has about 6 hours left without food.');
+  // only schedule ahead of time, so opening the app never re-sends an old restless ping
+  const restlessAt = (pt.lastEnriched || Date.now()) + RESTLESS*DAY;
+  if(pt.dead) await ping('restless', 0, '');
+  else if(restlessAt > Date.now()) await ping('restless', restlessAt, pt.name+' is getting restless. Finish an activity within '+(RUNAWAY - RESTLESS)+' days or '+pt.name+' runs off to the shelter.');
 }
 if(canPush()) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
 function clean(){

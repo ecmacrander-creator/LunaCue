@@ -20,7 +20,7 @@ create or replace function public.sitstay_schedule(
   p_endpoint text, p_p256dh text, p_auth text, p_kind text, p_due timestamptz, p_body text
 ) returns void language plpgsql security definer set search_path = public as $$
 begin
-  if p_kind not in ('lunch', 'weak', 'last', 'away', 'free') or p_endpoint not like 'https://%' or length(p_endpoint) > 1000 then
+  if p_kind not in ('lunch', 'weak', 'last', 'away', 'free', 'restless') or p_endpoint not like 'https://%' or length(p_endpoint) > 1000 then
     raise exception 'bad request';
   end if;
   if p_due is null then
