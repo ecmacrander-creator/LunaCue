@@ -631,6 +631,13 @@ function nextActs(){
   return store.nextActs;
 }
 function takeActs(){ const a = nextActs(); store.nextActs = null; return a; }
+/* A new pup gets a coat color no other dog of yours has (while there are colors left). */
+function freshLook(prev, others){
+  const used = new Set(others.map(p => (p.look || LOOK0).color || 'tan'));
+  let l = newLook(prev);
+  for(let i=0;i<300 && used.has(l.color) && used.size < LOOKS.color.length;i++) l = newLook(prev);
+  return l;
+}
 const between = (a,b) => (a + Math.random()*(b-a)) * MIN;
 
 /* ---------- storage ---------- */
@@ -829,6 +836,16 @@ if(!store.shelterV1){
     store.shelter.push(pt);
   });
   store.graveyard = store.graveyard.filter(x => x.cause !== 'ran');
+}
+// One time: a brand new pup that came out the same color as another dog gets a new look.
+if(!store.lookV4){
+  store.lookV4 = 1;
+  const all = [store.pet].concat(store.kennel, store.shelter, store.graveyard);
+  [store.pet].concat(store.kennel).forEach(p => {
+    if(p.buried || (p.age || 0) > 0 || !(p.born > Date.parse('2026-12-20'))) return;
+    const others = all.filter(o => o !== p);
+    if(others.some(o => ((o.look || LOOK0).color || 'tan') === ((p.look || LOOK0).color || 'tan'))) p.look = freshLook(p.look, others);
+  });
 }
 PUP = store.pet.name;
 let cloudT = 0;
@@ -1399,11 +1416,11 @@ function adopt(){
   if(!store.pet.buried && A.game){ closeSheet('#adopt'); showToast('Finish the game first, then you can adopt.'); return; }
   if(!store.pet.buried && dayLocked()){
     // today's dog stays out: the new pup goes straight to the kennel until tomorrow
-    const np = newPet(nm, newLook(last && last.look)); kennelIn(np); save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
+    const np = newPet(nm, freshLook(last && last.look, allPups())); kennelIn(np); save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
     showToast('Welcome home, '+nm+'. '+nm+' is napping in the kennel until tomorrow.'); return;
   }
   if(!store.pet.buried) kennelIn(store.pet);
-  store.pet = newPet(nm, newLook(last && last.look)); PUP = nm; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
+  store.pet = newPet(nm, freshLook(last && last.look, allPups())); PUP = nm; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
   showToast('Welcome home, '+nm+'.');
 }
 /* ---------- kennel: more dogs, earned with full days; dogs in the kennel are fully paused ---------- */
