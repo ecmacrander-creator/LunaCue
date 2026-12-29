@@ -455,6 +455,7 @@ body.pocketed .dimclock{bottom:auto}
     <h2 id="kenTitle">Kennel</h2>
     <p class="note" id="kenNote"></p>
     <div class="kennel" id="kenList"></div>
+    <div id="kenShelter" hidden><p class="sub">At the shelter</p><div class="kennel" id="shelterList"></div></div>
     <p class="note" id="kenNext"></p>
     <div class="actions"><button class="btn" id="kenAdopt" hidden>Adopt a new puppy</button><button class="btn primary" id="kenClose">Done</button></div>
   </div>
@@ -664,7 +665,7 @@ const hasDecor = id => (store.decor || []).includes(id) && !(store.decorOff || [
 function initRecords(){
   store.trophy = Object.assign({perfect:0, pack:0, goodBoy:0, best:0, boxes:0, records:0}, store.trophy || {});
   store.boxes = store.boxes || []; store.wkAwards = store.wkAwards || {};
-  livingDogs().concat(store.graveyard || []).forEach(p => { petId(p); if(!p.statsSince) p.statsSince = p.born && p.born > Date.now() - DAY ? p.born : Date.now(); });
+  livingDogs().concat(store.shelter || [], store.graveyard || []).forEach(p => { petId(p); if(!p.statsSince) p.statsSince = p.born && p.born > Date.now() - DAY ? p.born : Date.now(); });
   if(store.rec) return;
   // seed records from history (today excluded, so today can still beat them)
   const tk = todayKey(), cw = weekOf(tk), r = {dayMs:0, dayKey:null, stretch:0, stretchKey:null, week:0, weekKey:null};
@@ -819,6 +820,16 @@ if(!store.pet.lastEnriched){
   store.pet.lastEnriched = Math.max(Math.min(t, Date.now()), Date.now() - 2*DAY);
 }
 if(!store.kennel) store.kennel = [];
+if(!store.shelter) store.shelter = [];
+// One time: runaways already in the graveyard move to the shelter, free to bring home.
+if(!store.shelterV1){
+  store.shelterV1 = 1;
+  store.graveyard.filter(x => x.cause === 'ran').forEach(x => {
+    const pt = Object.assign(newPet(x.name, x.look), {age:x.age, born:x.born, rare:x.rare || [], tricks:x.tricks || [], freeHome:true});
+    store.shelter.push(pt);
+  });
+  store.graveyard = store.graveyard.filter(x => x.cause !== 'ran');
+}
 PUP = store.pet.name;
 let cloudT = 0;
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} if(window.SITSTAY_CONFIG){ clearTimeout(cloudT); cloudT = setTimeout(() => cloudSave(false), 15000); } }
@@ -1344,11 +1355,11 @@ function checkDeath(now){
 }
 function openDead(){
   const pt = store.pet;
-  if(pt.buried){ if(store.kennel.length) openKennel(true); else openAdopt('A new puppy is waiting for a home. Each pup looks a little different.'); return; }
+  if(pt.buried){ if(store.kennel.length || store.shelter.length) openKennel(true); else openAdopt('A new puppy is waiting for a home. Each pup looks a little different.'); return; }
   if(pt.cause === 'ran'){
     $('#deadTitle').textContent = pt.name+' ran away';
-    $('#deadText').textContent = pt.name+' went '+RUNAWAY+' days without an enrichment activity and slipped out the gate to find some fun. '+pt.name+' was '+yrs(pt.age)+' old.';
-    $('#vet').hidden = true; $('#rest').textContent = store.kennel.length ? 'Say goodbye' : 'Adopt a new puppy';
+    $('#deadText').textContent = pt.name+' went '+RUNAWAY+' days without an enrichment activity and slipped out the gate to find some fun. Good news: '+pt.name+' is safe at the shelter. Bring '+pt.name+' home, or get a new puppy.';
+    $('#vet').hidden = false; $('#vet').textContent = 'Adopt '+pt.name+' back'; $('#rest').textContent = 'New puppy';
     closeSheet('#summary'); openSheet('#dead'); return;
   }
   $('#rest').textContent = 'Lay to rest';
@@ -1360,23 +1371,30 @@ function openDead(){
   closeSheet('#summary'); openSheet('#dead');
 }
 function vet(){
-  const pt = store.pet; if(!pt.dead || !pt.vetLeft || pt.cause === 'ran') return;
-  pt.vetLeft--; pt.dead = false; pt.diedAt = 0; pt.cause = null; pt.lastFed = Date.now();
+  const pt = store.pet; if(!pt.dead) return;
+  if(pt.cause === 'ran'){
+    pt.dead = false; pt.diedAt = 0; pt.cause = null; pt.lastFed = pt.lastEnriched = Date.now();
+    save(); closeSheet('#dead'); render(); showToast(pt.name+' is home from the shelter.'); return;
+  }
+  if(!pt.vetLeft) return;
+  pt.vetLeft--; pt.dead = false; pt.diedAt = 0; pt.cause = null; pt.lastFed = pt.lastEnriched = Date.now();
   save(); closeSheet('#dead'); render();
   showToast('The vet saved '+pt.name+'. '+(pt.vetLeft ? pt.vetLeft+' emergency '+(pt.vetLeft === 1 ? 'visit' : 'visits')+' left.' : 'That was the last emergency visit.'));
 }
 function layToRest(){
   const pt = store.pet; if(pt.buried){ openDead(); return; }
-  store.graveyard.push({name:pt.name, age:pt.age, born:pt.born, died:pt.diedAt || Date.now(), cause:pt.cause || 'starved', look:pt.look || LOOK0, rare:pt.rare || [], tricks:pt.tricks || []});
+  if(pt.cause === 'ran'){
+    store.shelter.push(Object.assign({}, pt, {dead:false, diedAt:0, cause:null}));
+  } else store.graveyard.push({name:pt.name, age:pt.age, born:pt.born, died:pt.diedAt || Date.now(), cause:pt.cause || 'starved', look:pt.look || LOOK0, rare:pt.rare || [], tricks:pt.tricks || []});
   pt.buried = true; save(); closeSheet('#dead');
-  if(store.kennel.length){ openKennel(true); return; }
-  $('#adoptText').textContent = pt.cause === 'ran' ? pt.name+' is out there somewhere chasing squirrels. A new puppy is waiting for a home. Each pup looks a little different.' : pt.name+' is resting in the graveyard. A new puppy is waiting for a home. Each pup looks a little different.';
-  $('#adoptName').value = 'Bort ' + ROMAN(store.graveyard.length + 1);
+  if(store.kennel.length || (pt.cause !== 'ran' && store.shelter.length)){ openKennel(true); return; }
+  $('#adoptText').textContent = pt.cause === 'ran' ? pt.name+' is waiting at the shelter. Visit any time from the Kennel. A new puppy is waiting for a home. Each pup looks a little different.' : pt.name+' is resting in the graveyard. A new puppy is waiting for a home. Each pup looks a little different.';
+  $('#adoptName').value = 'Bort ' + ROMAN(store.graveyard.length + store.shelter.length + 1);
   openSheet('#adopt');
 }
 function adopt(){
   const nm = ($('#adoptName').value || '').trim().slice(0,16) || 'Bort';
-  const last = store.pet.buried ? store.graveyard[store.graveyard.length - 1] : store.pet;
+  const last = store.pet;
   if(!store.pet.buried && !canAdoptMore()){ closeSheet('#adopt'); showToast('No open spot yet. Earn more full days or buy adoption papers.'); return; }
   if(!store.pet.buried && A.game){ closeSheet('#adopt'); showToast('Finish the game first, then you can adopt.'); return; }
   if(!store.pet.buried && dayLocked()){
@@ -1452,6 +1470,15 @@ function openDogCard(pt){
   openSheet('#dogCard');
 }
 const esc = t => String(t).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const canBringHome = pt => store.pet.buried || pt.freeHome || canAdoptMore();
+function bringHome(i){
+  const pt = store.shelter[i]; if(!pt || !canBringHome(pt)) return;
+  store.shelter.splice(i, 1); delete pt.freeHome; pt.buried = false; pt.lastFed = pt.lastEnriched = Date.now();
+  if(store.pet.buried){ store.pet = pt; PUP = pt.name; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; closeSheet('#kennel'); }
+  else kennelIn(pt);
+  save(); render(); if(!$('#kennel').hidden) openKennel(false);
+  showToast(pt.name+' is home from the shelter.');
+}
 function openKennel(pick){
   const buried = !!store.pet.buried, swapOk = buried || canSwap(), vOk = !buried && visitOk();
   const card = (pt, main, i) => '<div class="kdog'+(main ? ' main' : '')+'"><button class="kimg" data-stat="'+i+'" aria-label="'+esc(pt.name)+' stat card"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, pt.look), outfitOf(pt), false)+'"></button><b>'+esc(pt.name)+'</b><small>'+yrs(pt.age || 0)+(main ? (dayLocked() ? " · Today's dog" : ' · Main dog') : ' · Napping'+(visitHearts(pt) ? ' · '+'♥'.repeat(visitHearts(pt)) : ''))+'</small>'+
@@ -1461,6 +1488,10 @@ function openKennel(pick){
     : store.kennel.length ? 'Dogs in the kennel are paused: no hunger, no aging, no running away. Only today\'s dog earns a dog year. Tap a dog for its stat card. Visits work between focus sessions.'
     : 'Earn more dogs with full days. Dogs in the kennel are paused: no hunger, no aging, no running away.';
   if(!buried && !swapOk) $('#kenNote').textContent += ' '+swapWhy();
+  $('#kenShelter').hidden = !store.shelter.length;
+  $('#shelterList').innerHTML = store.shelter.map((pt, i) => '<div class="kdog"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, pt.look), outfitOf(pt), false)+'"><b>'+esc(pt.name)+'</b><small>'+yrs(pt.age || 0)+' · At the shelter</small>'+
+    '<button class="btn primary" data-home="'+i+'"'+(canBringHome(pt) ? '' : ' disabled')+'>'+(canBringHome(pt) ? 'Adopt back' : 'Needs a dog spot')+'</button></div>').join('');
+  $('#shelterList').querySelectorAll('[data-home]').forEach(b => b.addEventListener('click', () => bringHome(+b.dataset.home)));
   $('#kenNext').textContent = nextDogText();
   $('#kenAdopt').hidden = !canAdoptMore();
   $('#kenClose').hidden = buried;
@@ -1471,7 +1502,7 @@ function openKennel(pick){
 }
 function openAdopt(text){
   $('#adoptText').textContent = text;
-  $('#adoptName').value = 'Bort ' + ROMAN(store.graveyard.length + store.kennel.length + (store.pet.buried ? 1 : 2));
+  $('#adoptName').value = 'Bort ' + ROMAN(store.graveyard.length + store.shelter.length + store.kennel.length + (store.pet.buried ? 1 : 2));
   openSheet('#adopt');
 }
 function openGraves(){
@@ -1484,7 +1515,7 @@ function openGraves(){
   openSheet('#graves');
 }
 /* ---------- collection ---------- */
-function allPups(){ return [store.pet].concat(store.kennel || [], store.graveyard || []); }
+function allPups(){ return [store.pet].concat(store.kennel || [], store.shelter || [], store.graveyard || []); }
 function collected(){
   const wear = new Set(), tricks = new Set(TRICKS), traits = new Set();
   allPups().forEach(p => {
@@ -3029,7 +3060,7 @@ function render(){
   else if(playing && !store.pet.dead) st = A.play === 'trick' ? (A.caption ? PUP+': '+A.caption : PUP+' is getting ready...') : A.playMsg;
   if(A.visit && store.kennel[A.visit.i]){ const vp = store.kennel[A.visit.i]; st = A.visitMsg || 'Visiting '+vp.name+'. Pet, treat or brush.'; }
   if(Date.now() < A.packUntil) st = 'Pack week! Everybody is out on a group walk.';
-  if(store.pet.dead) st = store.pet.cause === 'ran' ? PUP+' ran away. Adopt a new puppy.' : PUP+' has died. Visit the emergency vet or lay '+PUP+' to rest.';
+  if(store.pet.dead) st = store.pet.cause === 'ran' ? PUP+' ran away and is at the shelter.' : PUP+' has died. Visit the emergency vet or lay '+PUP+' to rest.';
   $('#status').textContent = st;
   $('#pocketBtn').hidden = m !== 'playing' || store.pet.dead;
   const sk = streak();
@@ -3071,7 +3102,7 @@ function render(){
   pr.textContent = m === 'idle' ? 'Start day' : (m === 'playing' || m === 'free') ? 'End focus' : m === 'break' ? 'Start focus' : "Today's score";
   se.textContent = m === 'ended' ? 'Resume day' : 'End day';
   se.disabled = m === 'idle';
-  if(store.pet.dead){ pr.textContent = store.pet.cause === 'ran' ? 'Adopt' : 'Revive or rest'; }
+  if(store.pet.dead){ pr.textContent = store.pet.cause === 'ran' ? 'Shelter' : 'Revive or rest'; }
 }
 $('#primary').addEventListener('click', () => { if(store.pet.dead){ openDead(); return; } const m = store.mode; if(m === 'idle'){ if(needPick()) openPick(); else startDay(); } else if(m === 'playing' || m === 'free') takeBreak(); else if(m === 'break') backToWork(); else openSummary(); });
 $('#secondary').addEventListener('click', () => { if(store.mode === 'ended') resumeDay(); else if(store.mode !== 'idle') endDay(); });
