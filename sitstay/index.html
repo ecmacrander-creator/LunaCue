@@ -23,7 +23,6 @@
 #boardList figcaption small{display:block;font-weight:600}
 /* Under 16px, iPhone zooms in on a tapped field and stays zoomed. */
 input{font-size:16px !important}
-.readme-link{text-align:center;margin:12px 0}
 .guide,.deep{text-align:left}
 .guide details{border-bottom:1px solid rgba(35,29,51,.15)}
 .guide summary,.deep>summary{cursor:pointer;font-weight:800;padding:12px 0}
@@ -317,7 +316,6 @@ body.pocketed .dimclock{bottom:auto}
     <button class="btn primary" id="primary">Start day</button>
     <button class="btn" id="secondary" disabled>End day</button>
   </div>
-  <p class="readme-link"><button class="link" id="openReadme" aria-haspopup="dialog">Read me: how SitStay works</button></p>
 </div>
 
 <div class="pocket" id="pocket" hidden role="dialog" aria-label="Pocket lock. Slide to unlock.">
@@ -446,6 +444,7 @@ body.pocketed .dimclock{bottom:auto}
       <button class="btn" id="openBoard">Leaderboard</button>
       <button class="btn" id="openGraves">Graveyard</button>
       <button class="btn" id="openSettings">Settings</button>
+      <button class="btn" id="openReadme">Read me</button>
       <button class="btn" id="openStats">Share stats with Claude</button>
     </div>
     <p class="note" id="wakeInfo" style="font-size:.7rem;opacity:.75"></p>
@@ -3330,7 +3329,7 @@ $('#kenAdopt').addEventListener('click', () => {
 $('#free').addEventListener('click', () => { if(store.mode === 'free') endFree(Date.now(), false); else startFree(); });
 $('#openSettings').addEventListener('click', () => { renderSettings(); openSheet('#settings'); });
 $('#welcomeGuide').innerHTML = $('#guide').innerHTML;
-$('#openReadme').addEventListener('click', () => openSheet('#readme'));
+$('#openReadme').addEventListener('click', () => { closeSheet('#menu'); openSheet('#readme'); });
 $('#readmeDone').addEventListener('click', () => closeSheet('#readme'));
 $('#readme').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#readme'); });
 $('#openBoard').addEventListener('click', () => { closeSheet('#menu'); openSheet('#board'); renderBoard(); });
