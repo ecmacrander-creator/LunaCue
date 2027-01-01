@@ -17,9 +17,12 @@
 #welcome img{display:block;margin:0 auto;border-radius:22px}
 #welcome ol{text-align:left;line-height:1.5;padding-left:22px}
 #welcome li{margin:10px 0}
-#boardList dt img{float:left;width:60px;height:54px;border-radius:8px;margin-right:10px;image-rendering:pixelated}
-#boardList dt small{display:block;font-weight:600}
-#boardList dt,#boardList dd{align-self:center;min-height:54px}
+#boardList .pack{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+#boardList figure{margin:0;text-align:center;font-weight:700;overflow-wrap:anywhere}
+#boardList figure img{width:100%;border-radius:8px}
+#boardList figcaption small{display:block;font-weight:600}
+/* Under 16px, iPhone zooms in on a tapped field and stays zoomed. */
+input{font-size:16px !important}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -935,20 +938,24 @@ async function boardCall(fn, body, keep){
   if(!r.ok) throw new Error(r.status);
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-const myDog = () => { const p = store.pet; return p.buried || p.dead ? null : {name:p.name, age:p.age || 0, look:Object.assign({}, LOOK0, p.look), outfit:outfitOf(p)}; };
+// Main dog first, with the kennel dogs in "pack". Shelter and graveyard dogs stay home.
+const dogData = p => ({name:p.name, age:p.age || 0, look:Object.assign({}, LOOK0, p.look), outfit:outfitOf(p)});
+const myDog = () => { const [main, ...rest] = livingDogs().map(dogData); return main ? Object.assign(main, {pack:rest.slice(0, 40)}) : null; };
+const allOf = d => d ? [d].concat(d.pack || []) : [];
 // Other people's dogs come from their phones, so keep only values the drawing code knows.
-function cleanDog(d){
+function cleanDog(d, inPack){
   if(!d || typeof d !== 'object') return null;
   const look = Object.assign({}, LOOK0), outfit = {};
   Object.keys(LOOKS).forEach(k => { if(d.look && LOOKS[k].includes(d.look[k])) look[k] = d.look[k]; });
   Object.keys(SLOT_NAMES).forEach(k => { const id = d.outfit && d.outfit[k]; if(typeof id === 'string' && WEAR.some(w => w.id === id) && slotOf(id) === k) outfit[k] = id; });
-  return {name:String(d.name || 'Pup').slice(0,16), age:Math.max(0, Math.min(999, Math.floor(d.age) || 0)), look, outfit};
+  const pack = !inPack && Array.isArray(d.pack) ? d.pack.slice(0, 40).map(x => cleanDog(x, true)).filter(Boolean) : [];
+  return {name:String(d.name || 'Pup').slice(0,16), age:Math.max(0, Math.min(999, Math.floor(d.age) || 0)), look, outfit, pack};
 }
 // Uploads my total and dog, and brings back the group (their dogs also visit the dog park).
 async function standings(keep){
   const rows = (await boardCall('sitstay_park', {p_id:store.backupId, p_total:totalFocus(), p_dog:myDog()}, keep)) || [];
   rows.forEach(r => r.dog = cleanDog(r.dog));
-  store.friends = rows.filter(r => !r.me && r.dog).map(r => r.dog);
+  store.friends = rows.filter(r => !r.me).flatMap(r => allOf(r.dog));
   return rows;
 }
 let inviteCode = '';
@@ -976,12 +983,16 @@ async function renderBoard(){
     (rows || []).forEach((p, i) => {
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       dt.textContent = (i+1)+'. '+p.name+(p.me ? ' (you)' : ''); dd.textContent = hm(p.total_ms);
-      if(p.dog){
-        const img = document.createElement('img'), info = document.createElement('small');
-        img.alt = ''; img.src = miniPup(p.dog.look, p.dog.outfit, false); info.textContent = p.dog.name+' · '+yrs(p.dog.age);
-        dt.prepend(img); dt.append(info);
-      }
       list.append(dt, dd);
+      if(p.dog){
+        const pack = document.createElement('div'); pack.className = 'pack';
+        allOf(p.dog).forEach(g => {
+          const fig = document.createElement('figure'), img = document.createElement('img'), cap = document.createElement('figcaption'), age = document.createElement('small');
+          img.alt = ''; img.src = miniPup(g.look, g.outfit, false); cap.textContent = g.name; age.textContent = yrs(g.age);
+          cap.append(age); fig.append(img, cap); pack.append(fig);
+        });
+        list.append(pack);
+      }
     });
   }catch(e){ note.textContent = 'Could not load the leaderboard. Try again in a bit.'; }
 }

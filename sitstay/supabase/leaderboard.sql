@@ -60,7 +60,7 @@ create or replace function public.sitstay_park(p_id text, p_total bigint, p_dog 
 returns table (name text, total_ms bigint, me boolean, dog jsonb)
 language plpgsql security definer set search_path = public as $$
 begin
-  if length(p_dog::text) > 2000 then raise exception 'bad request'; end if;
+  if length(p_dog::text) > 20000 then raise exception 'bad request'; end if;
   update sitstay_board b set total_ms = least(greatest(coalesce(p_total, 0), 0), 315360000000), dog = p_dog, updated_at = now() where b.id = p_id;
   return query
     select b.name, b.total_ms, b.id = p_id, b.dog from sitstay_board b
