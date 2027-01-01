@@ -17,6 +17,9 @@
 #welcome img{display:block;margin:0 auto;border-radius:22px}
 #welcome ol{text-align:left;line-height:1.5;padding-left:22px}
 #welcome li{margin:10px 0}
+#boardList dt img{float:left;width:60px;height:54px;border-radius:8px;margin-right:10px;image-rendering:pixelated}
+#boardList dt small{display:block;font-weight:600}
+#boardList dt,#boardList dd{align-self:center;min-height:54px}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -931,12 +934,27 @@ async function boardCall(fn, body, keep){
   if(!r.ok) throw new Error(r.status);
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-const standings = keep => boardCall('sitstay_standings', {p_id:store.backupId, p_total:totalFocus()}, keep);
+const myDog = () => { const p = store.pet; return p.buried || p.dead ? null : {name:p.name, age:p.age || 0, look:Object.assign({}, LOOK0, p.look), outfit:outfitOf(p)}; };
+// Other people's dogs come from their phones, so keep only values the drawing code knows.
+function cleanDog(d){
+  if(!d || typeof d !== 'object') return null;
+  const look = Object.assign({}, LOOK0), outfit = {};
+  Object.keys(LOOKS).forEach(k => { if(d.look && LOOKS[k].includes(d.look[k])) look[k] = d.look[k]; });
+  Object.keys(SLOT_NAMES).forEach(k => { const id = d.outfit && d.outfit[k]; if(typeof id === 'string' && WEAR.some(w => w.id === id) && slotOf(id) === k) outfit[k] = id; });
+  return {name:String(d.name || 'Pup').slice(0,16), age:Math.max(0, Math.min(999, Math.floor(d.age) || 0)), look, outfit};
+}
+// Uploads my total and dog, and brings back the group (their dogs also visit the dog park).
+async function standings(keep){
+  const rows = (await boardCall('sitstay_park', {p_id:store.backupId, p_total:totalFocus(), p_dog:myDog()}, keep)) || [];
+  rows.forEach(r => r.dog = cleanDog(r.dog));
+  store.friends = rows.filter(r => !r.me && r.dog).map(r => r.dog);
+  return rows;
+}
 async function renderBoard(){
   const joined = !!store.onBoard, note = $('#boardNote'), list = $('#boardList');
   $('#boardJoin').hidden = joined; $('#boardLeave').hidden = !joined; list.textContent = '';
   if(!window.SITSTAY_CONFIG){ note.textContent = 'The leaderboard works in the SitStay app on your Home Screen.'; $('#boardJoin').hidden = true; return; }
-  if(!joined){ note.textContent = 'Join with the code from whoever invited you. Your group sees only your nickname and total focus time.'; return; }
+  if(!joined){ note.textContent = 'Join with the code from whoever invited you. Your group sees your nickname, total focus time, and your dog\u2019s name, look and age. Their dogs can visit your dog park.'; return; }
   note.textContent = 'Loading...';
   try{
     const rows = await standings();
@@ -944,6 +962,11 @@ async function renderBoard(){
     (rows || []).forEach((p, i) => {
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       dt.textContent = (i+1)+'. '+p.name+(p.me ? ' (you)' : ''); dd.textContent = hm(p.total_ms);
+      if(p.dog){
+        const img = document.createElement('img'), info = document.createElement('small');
+        img.alt = ''; img.src = miniPup(p.dog.look, p.dog.outfit, false); info.textContent = p.dog.name+' · '+yrs(p.dog.age);
+        dt.prepend(img); dt.append(info);
+      }
       list.append(dt, dd);
     });
   }catch(e){ note.textContent = 'Could not load the leaderboard. Try again in a bit.'; }
@@ -2829,7 +2852,10 @@ const PALS = [{ears:'fold', tail:'straight', mark:'spots', snout:'long', size:1,
 // The little pal is drawn as a filled silhouette: an outline that small breaks up into stray pixels.
 // Your kennel dogs come to the park in place of the regulars (first kennel dog replaces the Dalmatian, and so on).
 function pal(i, x, y, o){
-  const sv = {look:store.pet.look, outfit:store.pet.outfit, hop:A.hopStart, bx:A.bx, bf:A.bf}, k = store.kennel && store.kennel[i];
+  // Friends from the leaderboard come first, taking turns from one park scene to the next.
+  const f = store.onBoard && store.friends || [];
+  const friend = i < f.length ? f[((A.parkCyc || 0) * 2 + i) % f.length] : null;
+  const sv = {look:store.pet.look, outfit:store.pet.outfit, hop:A.hopStart, bx:A.bx, bf:A.bf}, k = friend || store.kennel && store.kennel[i - f.length];
   store.pet.look = k ? Object.assign({}, LOOK0, k.look) : Object.assign({}, LOOK0, PALS[i]); A.hopStart = -1e9;
   // kennel dogs come dressed in their own outfit; the park regulars stay undressed
   if(k) store.pet.outfit = Object.assign({}, outfitOf(k));
@@ -2839,6 +2865,7 @@ function pal(i, x, y, o){
 /* Seven park scenes. Stepping by 3 through 7 visits every scene before any repeats, in a mixed-up order. */
 const PARK_SCENES = 7;
 function drawPark(p, cyc){
+  A.parkCyc = cyc;
   const scene = (cyc*3) % PARK_SCENES;
   if(scene >= 2) return [parkSniff, parkBall, parkZoomies, parkPuddle, parkNap][scene-2](p, ACTS.park.T, Math.sin(A.t*0.05));
   backdrop(0);
@@ -3617,6 +3644,7 @@ else if(store.mode === 'playing'){
   store.lastTick = now; store.hiddenAt = 0; requestWake();
 }
 buildCards(); render(); save();
+if(store.onBoard && window.SITSTAY_CONFIG) standings().catch(() => {});
 checkDeath(Date.now());
 if(store.pet.dead) openDead();
 setTimeout(checkNewDog, 2500);

@@ -53,5 +53,22 @@ grant execute on function public.sitstay_join(text, text, text, bigint) to anon,
 grant execute on function public.sitstay_standings(text, bigint) to anon, authenticated;
 grant execute on function public.sitstay_leave(text) to anon, authenticated;
 
+-- Dogs on the leaderboard and at the dog park.
+alter table public.sitstay_board add column if not exists dog jsonb;
+
+create or replace function public.sitstay_park(p_id text, p_total bigint, p_dog jsonb)
+returns table (name text, total_ms bigint, me boolean, dog jsonb)
+language plpgsql security definer set search_path = public as $$
+begin
+  if length(p_dog::text) > 2000 then raise exception 'bad request'; end if;
+  update sitstay_board b set total_ms = least(greatest(coalesce(p_total, 0), 0), 315360000000), dog = p_dog, updated_at = now() where b.id = p_id;
+  return query
+    select b.name, b.total_ms, b.id = p_id, b.dog from sitstay_board b
+    where b.code = (select m.code from sitstay_board m where m.id = p_id)
+    order by b.total_ms desc, b.name;
+end $$;
+revoke all on function public.sitstay_park(text, bigint, jsonb) from public;
+grant execute on function public.sitstay_park(text, bigint, jsonb) to anon, authenticated;
+
 -- Your invite code:
 select code from public.sitstay_groups;
