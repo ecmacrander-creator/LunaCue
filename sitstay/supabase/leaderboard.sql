@@ -70,5 +70,13 @@ end $$;
 revoke all on function public.sitstay_park(text, bigint, jsonb) from public;
 grant execute on function public.sitstay_park(text, bigint, jsonb) to anon, authenticated;
 
+-- Lets a member fetch their own group's code for the invite button.
+create or replace function public.sitstay_mycode(p_id text) returns text
+language sql stable security definer set search_path = public as $$
+  select code from sitstay_board where id = p_id;
+$$;
+revoke all on function public.sitstay_mycode(text) from public;
+grant execute on function public.sitstay_mycode(text) to anon, authenticated;
+
 -- Your invite code:
 select code from public.sitstay_groups;

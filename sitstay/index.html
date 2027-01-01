@@ -369,6 +369,7 @@ body.pocketed .dimclock{bottom:auto}
       <button class="btn primary" id="boardGo">Join</button>
     </div>
     <dl class="rows" id="boardList"></dl>
+    <button class="btn primary" id="boardInvite" hidden>Invite a friend</button>
     <button class="btn" id="boardLeave">Leave leaderboard</button>
     <div class="actions"><button class="btn primary" id="boardDone">Done</button></div>
   </div>
@@ -950,9 +951,22 @@ async function standings(keep){
   store.friends = rows.filter(r => !r.me && r.dog).map(r => r.dog);
   return rows;
 }
+let inviteCode = '';
+// Fetched ahead of the tap: iPhone only opens the share sheet straight from a tap.
+async function loadInvite(){
+  try{ inviteCode = (await boardCall('sitstay_mycode', {p_id:store.backupId})) || ''; }catch(e){ inviteCode = ''; }
+  $('#boardInvite').hidden = !store.onBoard || !inviteCode;
+}
+function invite(){
+  const url = location.origin + location.pathname.replace(/index\.html$/, '');
+  const text = 'Try SitStay with me: '+url+'\nSave it to your Home Screen, then go to Menu → Leaderboard. Group code: '+inviteCode;
+  const copy = () => navigator.clipboard.writeText(text).then(() => showToast('Invite copied. Paste it into a text.'), () => { $('#boardNote').textContent = text; });
+  if(navigator.share) navigator.share({text}).catch(e => { if(e.name !== 'AbortError') copy(); });
+  else copy();
+}
 async function renderBoard(){
   const joined = !!store.onBoard, note = $('#boardNote'), list = $('#boardList');
-  $('#boardJoin').hidden = joined; $('#boardLeave').hidden = !joined; list.textContent = '';
+  $('#boardJoin').hidden = joined; $('#boardLeave').hidden = !joined; $('#boardInvite').hidden = true; if(joined && window.SITSTAY_CONFIG) loadInvite(); list.textContent = '';
   if(!window.SITSTAY_CONFIG){ note.textContent = 'The leaderboard works in the SitStay app on your Home Screen.'; $('#boardJoin').hidden = true; return; }
   if(!joined){ note.textContent = 'Join with the code from whoever invited you. Your group sees your nickname, total focus time, and your dog\u2019s name, look and age. Their dogs can visit your dog park.'; return; }
   note.textContent = 'Loading...';
@@ -3289,6 +3303,7 @@ $('#openSettings').addEventListener('click', () => { renderSettings(); openSheet
 $('#openBoard').addEventListener('click', () => { closeSheet('#menu'); openSheet('#board'); renderBoard(); });
 $('#boardGo').addEventListener('click', joinBoard);
 $('#boardLeave').addEventListener('click', leaveBoard);
+$('#boardInvite').addEventListener('click', invite);
 $('#boardDone').addEventListener('click', () => closeSheet('#board'));
 $('#board').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#board'); });
 $('#setDone').addEventListener('click', () => closeSheet('#settings'));
