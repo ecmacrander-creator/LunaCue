@@ -11,7 +11,13 @@
 <meta name="apple-mobile-web-app-title" content="SitStay">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F2EEF8">
-<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)} html{height:100%;box-sizing:border-box}</style>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)} html{height:100%;box-sizing:border-box}#welcome{position:fixed;inset:0;z-index:1000;overflow:auto;display:flex;padding:24px 16px;background:#F2EEF8;color:#231D33;text-align:center}
+#welcome[hidden],#welcome [hidden]{display:none}
+#welcome .card{margin:auto;max-width:420px;width:100%;max-height:none;overflow:visible}
+#welcome img{display:block;margin:0 auto;border-radius:22px}
+#welcome ol{text-align:left;line-height:1.5;padding-left:22px}
+#welcome li{margin:10px 0}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Nunito:wght@500;700;800&display=swap">
@@ -350,6 +356,21 @@ body.pocketed .dimclock{bottom:auto}
   </div>
 </div>
 
+<div class="sheet" id="board" hidden>
+  <div class="card" role="dialog" aria-labelledby="boardTitle">
+    <h2 id="boardTitle">Leaderboard</h2>
+    <p class="note" id="boardNote"></p>
+    <div id="boardJoin">
+      <label for="boardName">Your nickname<input id="boardName" maxlength="16" autocomplete="off"></label>
+      <label for="boardCode">Group code<input id="boardCode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <button class="btn primary" id="boardGo">Join</button>
+    </div>
+    <dl class="rows" id="boardList"></dl>
+    <button class="btn" id="boardLeave">Leave leaderboard</button>
+    <div class="actions"><button class="btn primary" id="boardDone">Done</button></div>
+  </div>
+</div>
+
 <div class="sheet" id="settings" hidden>
   <div class="card" role="dialog" aria-labelledby="setTitle">
     <h2 id="setTitle">Settings</h2>
@@ -398,6 +419,7 @@ body.pocketed .dimclock{bottom:auto}
       <button class="btn" id="openCloset">Closet &amp; shop</button>
       <button class="btn" id="openKennel">Kennel</button>
       <button class="btn" id="openTrophies">Trophies</button>
+      <button class="btn" id="openBoard">Leaderboard</button>
       <button class="btn" id="openGraves">Graveyard</button>
       <button class="btn" id="openSettings">Settings</button>
       <button class="btn" id="openStats">Share stats with Claude</button>
@@ -507,7 +529,45 @@ body.pocketed .dimclock{bottom:auto}
   </div>
 </div>
 
+<div id="welcome" hidden>
+  <div class="card">
+    <img src="icon-192.png?v=2" alt="" width="96" height="96">
+    <h2>Welcome to SitStay</h2>
+    <p class="verdict">Stay off your phone and your puppy gets to play. Save SitStay to your Home Screen to get started.</p>
+    <ol id="stepsIos">
+      <li>Open this page in <b>Safari</b>.</li>
+      <li>Tap the <b>Share</b> button (square with an up arrow). Don't see it? Tap <b>•••</b> first.</li>
+      <li>Tap <b>Add to Home Screen</b>. You may need to scroll down.</li>
+      <li>Leave <b>Open as Web App</b> on if you see it, then tap <b>Add</b>.</li>
+    </ol>
+    <ol id="stepsAndroid" hidden>
+      <li>Open this page in <b>Chrome</b>.</li>
+      <li>Tap the <b>⋮</b> menu.</li>
+      <li>Tap <b>Add to Home screen</b> or <b>Install app</b>, then confirm.</li>
+    </ol>
+    <p class="verdict" id="welcomeDesk" hidden>You're on a computer. Open this link on your phone to save it.</p>
+    <p class="note">Then open SitStay from the new icon. Got a group code? Join under <b>Menu → Leaderboard</b>.</p>
+    <button class="btn" id="welcomeSkip">Just look around first</button>
+    <p class="note">Progress made in the browser may not carry over to the saved app.</p>
+  </div>
+</div>
+
 <script src="config.js"></script>
+<script>
+// Welcome page: only for visitors in a browser, never inside the saved Home Screen app.
+(function(){
+  const w = document.getElementById('welcome'), ua = navigator.userAgent;
+  const saved = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  let skipped = false; try{ skipped = localStorage.getItem('sitstay.welcomed') === '1'; }catch(e){}
+  if(saved || skipped) return;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), droid = /Android/.test(ua);
+  document.getElementById('stepsIos').hidden = !ios;
+  document.getElementById('stepsAndroid').hidden = !droid;
+  document.getElementById('welcomeDesk').hidden = ios || droid;
+  w.hidden = false;
+  document.getElementById('welcomeSkip').addEventListener('click', () => { w.hidden = true; try{ localStorage.setItem('sitstay.welcomed', '1'); }catch(e){} });
+})();
+</script>
 <script>
 (function(){
 const $ = s => document.querySelector(s);
@@ -853,12 +913,54 @@ function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e
 function backupData(){ const c = Object.assign({}, store); delete c.push; delete c.hiddenAt; return c; }
 async function cloudSave(keep){
   const cfg = window.SITSTAY_CONFIG; if(!cfg || !store.backupId) return;
+  if(store.onBoard) standings(keep).catch(() => {});
   try{
     const r = await fetch(cfg.SUPABASE_URL + '/rest/v1/rpc/sitstay_backup', {method:'POST', keepalive:!!keep,
       headers:{'Content-Type':'application/json', apikey:cfg.SUPABASE_ANON_KEY, Authorization:'Bearer ' + cfg.SUPABASE_ANON_KEY},
       body:JSON.stringify({p_id:store.backupId, p_data:backupData()})});
     if(r.ok){ store.lastBackup = Date.now(); try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
   }catch(e){}
+}
+/* ---------- invite-only leaderboard ---------- */
+const totalFocus = () => Math.round(Object.values(store.days).reduce((n, d) => n + (d.focusMs || 0), 0));
+const hm = ms => { const m = Math.floor(ms/60000); return Math.floor(m/60)+'h '+(m % 60)+'m'; };
+async function boardCall(fn, body, keep){
+  const cfg = window.SITSTAY_CONFIG;
+  const r = await fetch(cfg.SUPABASE_URL + '/rest/v1/rpc/' + fn, {method:'POST', keepalive:!!keep,
+    headers:{'Content-Type':'application/json', apikey:cfg.SUPABASE_ANON_KEY, Authorization:'Bearer ' + cfg.SUPABASE_ANON_KEY}, body:JSON.stringify(body)});
+  if(!r.ok) throw new Error(r.status);
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const standings = keep => boardCall('sitstay_standings', {p_id:store.backupId, p_total:totalFocus()}, keep);
+async function renderBoard(){
+  const joined = !!store.onBoard, note = $('#boardNote'), list = $('#boardList');
+  $('#boardJoin').hidden = joined; $('#boardLeave').hidden = !joined; list.textContent = '';
+  if(!window.SITSTAY_CONFIG){ note.textContent = 'The leaderboard works in the SitStay app on your Home Screen.'; $('#boardJoin').hidden = true; return; }
+  if(!joined){ note.textContent = 'Join with the code from whoever invited you. Your group sees only your nickname and total focus time.'; return; }
+  note.textContent = 'Loading...';
+  try{
+    const rows = await standings();
+    note.textContent = 'Total focus time, all time.'; list.textContent = '';
+    (rows || []).forEach((p, i) => {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = (i+1)+'. '+p.name+(p.me ? ' (you)' : ''); dd.textContent = hm(p.total_ms);
+      list.append(dt, dd);
+    });
+  }catch(e){ note.textContent = 'Could not load the leaderboard. Try again in a bit.'; }
+}
+async function joinBoard(){
+  const name = $('#boardName').value.trim(), code = $('#boardCode').value.trim(), note = $('#boardNote');
+  if(!name || !code){ note.textContent = 'Enter a nickname and the group code.'; return; }
+  note.textContent = 'Joining...';
+  try{
+    const ok = await boardCall('sitstay_join', {p_id:store.backupId, p_code:code, p_name:name, p_total:totalFocus()});
+    if(!ok){ note.textContent = 'That group code did not match.'; return; }
+    store.onBoard = true; save(); renderBoard();
+  }catch(e){ note.textContent = 'Could not join. Try again in a bit.'; }
+}
+async function leaveBoard(){
+  try{ await boardCall('sitstay_leave', {p_id:store.backupId}); store.onBoard = false; save(); renderBoard(); }
+  catch(e){ $('#boardNote').textContent = 'Could not leave. Try again in a bit.'; }
 }
 function keyOf(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function todayKey(){ return keyOf(new Date()); }
@@ -3157,6 +3259,11 @@ $('#kenAdopt').addEventListener('click', () => {
 });
 $('#free').addEventListener('click', () => { if(store.mode === 'free') endFree(Date.now(), false); else startFree(); });
 $('#openSettings').addEventListener('click', () => { renderSettings(); openSheet('#settings'); });
+$('#openBoard').addEventListener('click', () => { closeSheet('#menu'); openSheet('#board'); renderBoard(); });
+$('#boardGo').addEventListener('click', joinBoard);
+$('#boardLeave').addEventListener('click', leaveBoard);
+$('#boardDone').addEventListener('click', () => closeSheet('#board'));
+$('#board').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#board'); });
 $('#setDone').addEventListener('click', () => closeSheet('#settings'));
 $('#settings').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#settings'); });
 $('#pushBtn').addEventListener('click', enablePush);
