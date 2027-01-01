@@ -23,6 +23,13 @@
 #boardList figcaption small{display:block;font-weight:600}
 /* Under 16px, iPhone zooms in on a tapped field and stays zoomed. */
 input{font-size:16px !important}
+.readme-link{text-align:center;margin:12px 0}
+.guide,.deep{text-align:left}
+.guide details{border-bottom:1px solid rgba(35,29,51,.15)}
+.guide summary,.deep>summary{cursor:pointer;font-weight:800;padding:12px 0}
+.guide ul{margin:0 0 12px;padding-left:20px;line-height:1.5}
+.guide li{margin:6px 0}
+.deep>summary{text-align:center}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -310,6 +317,7 @@ body.pocketed .dimclock{bottom:auto}
     <button class="btn primary" id="primary">Start day</button>
     <button class="btn" id="secondary" disabled>End day</button>
   </div>
+  <p class="readme-link"><button class="link" id="openReadme" aria-haspopup="dialog">Read me: how SitStay works</button></p>
 </div>
 
 <div class="pocket" id="pocket" hidden role="dialog" aria-label="Pocket lock. Slide to unlock.">
@@ -359,6 +367,15 @@ body.pocketed .dimclock{bottom:auto}
     <p class="verdict" id="adoptText"></p>
     <label for="adoptName">Puppy's name<input id="adoptName" maxlength="16" autocomplete="off" value="Bort"></label>
     <div class="actions"><button class="btn primary" id="adoptGo">Adopt</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="readme" hidden>
+  <div class="card" role="dialog" aria-labelledby="readmeTitle">
+    <h2 id="readmeTitle">Read Me</h2>
+    <p class="note">Tap a topic to open it.</p>
+    <div class="guide" id="guide"><details><summary>The Basics</summary><ul><li>SitStay helps you stay off your phone. While the app is open during focus, your dog gets to play.</li><li>Tap <b>Start day</b>. Leave SitStay open on screen while you focus.</li><li>Leaving for more than 1 minute, including locking your phone, counts as away.</li><li>Tap <b>End focus</b> to take a break and <b>End day</b> to see your score.</li><li>Once a day you can take a 15-minute <b>free break</b> and leave the app without penalty.</li></ul></details><details><summary>Daily Activities</summary><ul><li>Each day brings three activities. Each one takes 30 straight minutes.</li><li>Going away or ending focus restarts any unfinished activity.</li><li>Finishing all three makes a <b>full day</b>. Today’s dog gains one dog year.</li></ul></details><details><summary>Caring for Your Dog</summary><ul><li>Tap <b>Feed</b> for breakfast and again at lunch. <b>Clean</b> up after an activity is done.</li><li>After 3 days without food, your dog dies. You get 3 emergency vet visits per dog.</li><li>After 5 days without a finished activity, your dog runs away to the shelter. You can adopt them back.</li></ul></details><details><summary>More Dogs</summary><ul><li>Earn dogs 2 through 5 at 15, 40, 75 and 120 full days, or buy adoption papers with points.</li><li>Dogs in the <b>Kennel</b> are paused: no hunger, aging or running away.</li><li>Pick which dog you work with before you start the day.</li></ul></details><details><summary>Streaks and Bonuses</summary><ul><li>Full days in a row build your streak. Every 7 days earns a streak saver (you can hold 2) that covers a missed day.</li><li>60 straight minutes earns a Good Boy bonus. 90 earns Best in Show, a ribbon and a mystery box.</li><li>Records, a perfect Monday to Friday and a week with time for every dog also earn mystery boxes.</li></ul></details><details><summary>Points and the Closet</summary><ul><li>Earn Good dog points from activities, bonuses, playtime, games, kennel visits and mystery boxes.</li><li>Spend them in the <b>Closet</b> on outfits, yard decor and adoption papers.</li><li>Dog years unlock outfits: bandana (1), party hat (3), sunglasses (5), crown (10) and top hat (25). Some items are rare or seasonal.</li></ul></details><details><summary>Leaderboard and Dog Park</summary><ul><li>Join under <b>Menu → Leaderboard</b> with a group code. <b>Invite a friend</b> sends them the link and code.</li><li>Your group sees your nickname, total focus time, and your dogs’ names, looks and ages.</li><li>Your friends’ dogs visit during the Dog park activity.</li></ul></details><details><summary>Reminders and Backup</summary><ul><li>Turn on reminders in <b>Menu → Settings</b>. They cover lunch, hunger, a restless dog, leaving mid-session and the end of a free break.</li><li>Your progress backs up online automatically. Copy your <b>backup code</b> from Settings and keep it somewhere safe to restore on a new phone.</li><li>Keep your backup code private. Anyone with it can copy your save.</li></ul></details></div>
+    <div class="actions"><button class="btn primary" id="readmeDone">Done</button></div>
   </div>
 </div>
 
@@ -554,6 +571,7 @@ body.pocketed .dimclock{bottom:auto}
     </ol>
     <p class="verdict" id="welcomeDesk" hidden>You're on a computer. Open this link on your phone to save it.</p>
     <p class="note">Then open SitStay from the new icon. Got a group code? Join under <b>Menu → Leaderboard</b>.</p>
+    <details class="deep"><summary>Read all about SitStay</summary><div class="guide" id="welcomeGuide"></div></details>
     <button class="btn" id="welcomeSkip">Just look around first</button>
     <p class="note">Progress made in the browser may not carry over to the saved app.</p>
   </div>
@@ -3311,6 +3329,10 @@ $('#kenAdopt').addEventListener('click', () => {
 });
 $('#free').addEventListener('click', () => { if(store.mode === 'free') endFree(Date.now(), false); else startFree(); });
 $('#openSettings').addEventListener('click', () => { renderSettings(); openSheet('#settings'); });
+$('#welcomeGuide').innerHTML = $('#guide').innerHTML;
+$('#openReadme').addEventListener('click', () => openSheet('#readme'));
+$('#readmeDone').addEventListener('click', () => closeSheet('#readme'));
+$('#readme').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#readme'); });
 $('#openBoard').addEventListener('click', () => { closeSheet('#menu'); openSheet('#board'); renderBoard(); });
 $('#boardGo').addEventListener('click', joinBoard);
 $('#boardLeave').addEventListener('click', leaveBoard);
