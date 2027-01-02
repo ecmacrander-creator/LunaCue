@@ -439,6 +439,15 @@ body.pocketed .dimclock{bottom:auto}
   </div>
 </div>
 
+<div class="sheet" id="feedback" hidden>
+  <div class="card" role="dialog" aria-labelledby="feedbackTitle">
+    <h2 id="feedbackTitle">Feedback</h2>
+    <label for="feedbackText">Ideas, bugs or things you love<textarea id="feedbackText" rows="5" maxlength="1000" style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:10px"></textarea></label>
+    <p class="note" id="feedbackNote" role="status"></p>
+    <div class="actions"><button class="btn primary" id="feedbackSend">Send</button><button class="btn" id="feedbackDone">Close</button></div>
+  </div>
+</div>
+
 <div class="sheet" id="menu" hidden>
   <div class="card" role="dialog" aria-labelledby="menuTitle">
     <h2 id="menuTitle">Menu</h2>
@@ -450,6 +459,7 @@ body.pocketed .dimclock{bottom:auto}
       <button class="btn" id="openGraves">Graveyard</button>
       <button class="btn" id="openSettings">Settings</button>
       <button class="btn" id="openReadme">Read me</button>
+      <button class="btn" id="openFeedback">Feedback</button>
       <button class="btn" id="openStats">Share stats with Claude</button>
     </div>
     <p class="note" id="wakeInfo" style="font-size:.7rem;opacity:.75"></p>
@@ -3400,6 +3410,19 @@ $('#kenAdopt').addEventListener('click', () => {
 $('#free').addEventListener('click', () => { if(store.mode === 'free') endFree(Date.now(), false); else startFree(); });
 $('#openSettings').addEventListener('click', () => { renderSettings(); openSheet('#settings'); });
 $('#welcomeGuide').innerHTML = $('#guide').innerHTML;
+$('#openFeedback').addEventListener('click', () => { closeSheet('#menu'); $('#feedbackNote').textContent = ''; openSheet('#feedback'); });
+$('#feedbackDone').addEventListener('click', () => closeSheet('#feedback'));
+$('#feedbackSend').addEventListener('click', async () => {
+  const note = $('#feedbackText').value.trim(), msg = $('#feedbackNote'), btn = $('#feedbackSend');
+  if(!note){ msg.textContent = 'Type a note first.'; return; }
+  if(!window.SITSTAY_CONFIG){ msg.textContent = 'Feedback works in the SitStay app on your Home Screen.'; return; }
+  btn.disabled = true; msg.textContent = 'Sending...';
+  try{
+    if(await boardCall('sitstay_feedback_send', {p_id:store.backupId, p_name:PUP+"'s person", p_note:note})){ $('#feedbackText').value = ''; msg.textContent = 'Sent. Thank you!'; }
+    else msg.textContent = 'That is a lot of notes for one day. Try again tomorrow.';
+  }catch(e){ msg.textContent = 'Could not send. Your note is still here, so try again.'; }
+  btn.disabled = false;
+});
 $('#openReadme').addEventListener('click', () => { closeSheet('#menu'); openSheet('#readme'); });
 $('#readmeDone').addEventListener('click', () => closeSheet('#readme'));
 $('#readme').addEventListener('click', e => { if(e.target === e.currentTarget) closeSheet('#readme'); });

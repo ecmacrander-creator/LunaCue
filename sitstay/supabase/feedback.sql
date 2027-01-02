@@ -1,0 +1,22 @@
+-- SitStay feedback notes. The app can add notes but never read them back.
+create table if not exists public.sitstay_feedback (
+  id bigint generated always as identity primary key,
+  player text not null,                 -- the sender's backup code, so one phone cannot flood the table
+  name text,
+  note text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.sitstay_feedback enable row level security;   -- no policies: only the function below writes
+
+create or replace function public.sitstay_feedback_send(p_id text, p_name text, p_note text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n text := left(trim(coalesce(p_note, '')), 1000);
+begin
+  if p_id is null or length(p_id) < 20 or length(p_id) > 100 or n = '' then raise exception 'bad request'; end if;
+  if (select count(*) from sitstay_feedback where player = p_id and created_at > now() - interval '1 day') >= 20 then return false; end if;
+  if (select count(*) from sitstay_feedback where created_at > now() - interval '1 day') >= 500 then return false; end if;
+  insert into sitstay_feedback (player, name, note) values (p_id, left(trim(p_name), 40), n);
+  return true;
+end $$;
+revoke all on function public.sitstay_feedback_send(text, text, text) from public;
+grant execute on function public.sitstay_feedback_send(text, text, text) to anon, authenticated;
