@@ -347,10 +347,10 @@
     <div class="gate">
       <h2>blob blob</h2>
       <p>Enter your family code. Everyone using the same code shares the same jars, so use the one your family already picked. A new code starts a fresh, empty set of jars.</p>
-      <input id="gateInput" placeholder="e.g. the-smiths" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input id="gateInput" placeholder="your family code" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button id="gateGo">Open my jars</button>
       <div class="warn" id="gateWarn"></div>
-      <div class="fine">Codes are not passwords. Anyone who knows a code can see and change those jars, so pick something only your family would guess.</div>
+      <div class="fine">Anyone who knows a code can see and change those jars. Share it only with your family.</div>
     </div>
   </div>
 
@@ -530,22 +530,21 @@ function setStatus(msg, timeout){
    ============================================================ */
 const SUPABASE_URL = "https://vmxgrkhxykjeibrwdgkt.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZteGdya2h4eWtqZWlicndkZ2t0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg3MDc4MzYsImV4cCI6MjEwNDI4MzgzNn0.plP4eMzgfyubtXyYq_K0RuOAdO8E_2MfeuMO3PjtwDk";
-const TABLE = "bitbybit";
 
 const CLOUD_ON = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
 
 /* ---------- family code ----------
-   Everything a family owns is stored under keys prefixed with their code, so one
-   deployment serves many families out of the same table. The original household's
-   data predates this and lives on unprefixed keys, hence LEGACY_SPACE. */
-const LEGACY_SPACE = "macrander";
+   The database only answers to a known family code, checked on the server.
+   The original household's data lives on unprefixed keys, so the server tells
+   us whether this code is that household. No code is written in this file. */
+let ORIGINAL = false;
 let SPACE = null;
 
 function normSpace(v){
   return (v||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
 }
 function nsKey(key){
-  return (SPACE === LEGACY_SPACE) ? key : SPACE + '::' + key;
+  return ORIGINAL ? key : SPACE + '::' + key;
 }
 
 /* Storage: Supabase when configured (shared across devices), Claude's
@@ -571,23 +570,14 @@ function sbHeaders(extra){
   }, extra || {});
 }
 
-async function cloudGet(key){
-  const url = `${SUPABASE_URL}/rest/v1/${TABLE}?key=eq.${encodeURIComponent(key)}&select=value`;
-  const r = await fetch(url, {headers: sbHeaders()});
-  if(!r.ok) throw new Error('read failed ' + r.status);
-  const rows = await r.json();
-  return rows.length ? rows[0].value : null;
+async function rpc(fn, args){
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers: sbHeaders(), body: JSON.stringify(args)});
+  if(!r.ok) throw new Error(fn + ' failed ' + r.status);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
 }
-
-async function cloudSet(key, value){
-  const url = `${SUPABASE_URL}/rest/v1/${TABLE}`;
-  const r = await fetch(url, {
-    method: 'POST',
-    headers: sbHeaders({'Prefer':'resolution=merge-duplicates,return=minimal'}),
-    body: JSON.stringify([{key, value, updated_at: new Date().toISOString()}])
-  });
-  if(!r.ok) throw new Error('write failed ' + r.status);
-}
+const cloudGet = (key)=> rpc('bb_get', {p_code: SPACE, p_key: key});
+const cloudSet = (key, value)=> rpc('bb_set', {p_code: SPACE, p_key: key, p_value: value});
 
 let cloudHealthy = CLOUD_ON;
 function setSyncBadge(text, cls){
@@ -601,7 +591,7 @@ async function sGet(rawKey){
   const key = nsKey(rawKey);
   if(CLOUD_ON){
     try{
-      const v = await cloudGet(key);
+      const v = await cloudGet(rawKey);
       cloudHealthy = true;
       if(v !== null) LOCAL.set(key, v);
       return v ? JSON.parse(v) : null;
@@ -625,7 +615,7 @@ async function sSet(rawKey, val){
   LOCAL.set(key, str);                       // instant local copy either way
   if(CLOUD_ON){
     try{
-      await cloudSet(key, str);
+      await cloudSet(rawKey, str);
       cloudHealthy = true;
       setSyncBadge('synced', 'ok');
     }catch(e){
@@ -1530,8 +1520,8 @@ function openCopyDialog(){
     const d = jars[j.id] || blankJar();
     const lab = document.createElement('label');
     lab.className = 'opt';
-    lab.innerHTML = `<input type="radio" name="cpSrc" value="${j.id}" ${i===0?'checked':''}>
-      <span>${j.name}</span>
+    lab.innerHTML = `<input type="radio" name="cpSrc" value="${String(j.id).replace(/[&"<>]/g,'')}" ${i===0?'checked':''}>
+      <span>${String(j.name).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>
       <span class="meta">${d.tasks.length} tasks · ${d.milestones.length} rewards</span>`;
     lab.querySelector('input').addEventListener('change', e=>{ if(e.target.checked) loadPicks(j.id); });
     srcWrap.appendChild(lab);
@@ -1616,7 +1606,7 @@ document.getElementById('copySetupBtn').addEventListener('click', openCopyDialog
 let refreshing = false;
 
 async function refreshFromCloud(){
-  if(!CLOUD_ON || refreshing) return;
+  if(!CLOUD_ON || refreshing || !SPACE) return;
   if(document.activeElement && document.activeElement.isContentEditable) return; // don't yank text mid-edit
   refreshing = true;
   try{
@@ -1679,7 +1669,34 @@ function showGate(prefill){
   setTimeout(()=>input.focus(), 50);
 }
 
+const GATE_MESSAGES = {
+  retired: 'That code was retired. Ask for the new family code.',
+  short: 'No family uses that code. New codes need at least 8 characters.',
+  bad: 'Use letters, numbers and dashes.',
+  full: 'No room for new families right now.',
+  offline: "Can't connect right now. Try again when you're online."
+};
+// Returns 'original', 'family', or a key of GATE_MESSAGES.
+async function checkCode(code){
+  if(!CLOUD_ON) return 'family';
+  const cacheKey = 'blobblob:kind:' + code;
+  try{
+    const kind = await rpc('bb_open', {p_code: code});
+    try{ localStorage.setItem(cacheKey, kind); }catch(e){}
+    return kind;
+  }catch(e){
+    try{ return localStorage.getItem(cacheKey) || 'offline'; }catch(err){ return 'offline'; }
+  }
+}
+
 async function enterSpace(code){
+  const kind = await checkCode(code);
+  if(GATE_MESSAGES[kind]){
+    showGate(code);
+    document.getElementById('gateWarn').textContent = GATE_MESSAGES[kind];
+    return;
+  }
+  ORIGINAL = kind === 'original';
   SPACE = code;
   rememberSpace(code);
   jars = {};
@@ -1689,7 +1706,7 @@ async function enterSpace(code){
   const savedList = await sGet('jarList');
   if(savedList && savedList.length){
     jarList = savedList;
-  } else if(code === LEGACY_SPACE){
+  } else if(ORIGINAL){
     const legacyNames = await sGet('jarNames');
     jarList = legacyNames
       ? DEFAULT_JARS.map(j=>({id:j.id, name:legacyNames[j.id] || j.name}))
@@ -1917,7 +1934,9 @@ document.getElementById('copyLinkBtn').addEventListener('click', ()=>shareInvite
   setStatus('Loading...');
   const fromLink = normSpace(decodeURIComponent((location.hash || '').replace('#','')));
   const remembered = normSpace(storedSpace() || '');
-  const code = fromLink || remembered;
+  // an old invite link or home screen icon can carry a retired code
+  const stale = fromLink && remembered && fromLink !== remembered && (await checkCode(fromLink)) === 'retired';
+  const code = stale ? remembered : (fromLink || remembered);
   if(code){
     await enterSpace(code);
   } else {
