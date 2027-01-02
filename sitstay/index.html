@@ -271,6 +271,10 @@ body.pocketed .dimclock{bottom:auto}
 .standbar span{flex:1;font-size:.8rem;font-weight:800;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .standbar .link{color:#fff;border-color:rgba(255,255,255,.5);align-self:center}
 .statsbox{width:100%;font:12px/1.4 ui-monospace,Menlo,monospace;border:1.5px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink);resize:vertical}
+.litter{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.litter button{padding:6px;border:3px solid transparent;border-radius:14px;background:var(--lcd);cursor:pointer}
+.litter button[aria-pressed="true"]{border-color:currentColor}
+.litter img{display:block;width:100%;aspect-ratio:60/42;object-fit:cover;object-position:bottom;image-rendering:pixelated}
 </style>
 </head>
 <body>
@@ -284,7 +288,7 @@ body.pocketed .dimclock{bottom:auto}
 
   <div class="shell">
     <div class="lcd" id="lcd">
-      <canvas id="scene" aria-label="Bort the pixel puppy"></canvas>
+      <canvas id="scene" aria-label="Your pixel puppy"></canvas>
       <div class="toast" id="toast" hidden></div>
       <div class="burst" id="burst" hidden><b id="burstN">+0</b><span id="burstL">Good dog points</span><small id="burstS" hidden></small></div>
     </div>
@@ -361,10 +365,11 @@ body.pocketed .dimclock{bottom:auto}
 
 <div class="sheet" id="adopt" hidden>
   <div class="card" role="dialog" aria-labelledby="adoptTitle">
-    <h2 id="adoptTitle">Adopt a new puppy</h2>
+    <h2 id="adoptTitle">Pick your puppy</h2>
     <p class="verdict" id="adoptText"></p>
-    <label for="adoptName">Puppy's name<input id="adoptName" maxlength="16" autocomplete="off" value="Bort"></label>
-    <div class="actions"><button class="btn primary" id="adoptGo">Adopt</button></div>
+    <div class="litter" id="litter" role="group" aria-label="Puppies to choose from"></div>
+    <label for="adoptName">Puppy's name<input id="adoptName" maxlength="16" autocomplete="off" placeholder="Type a name"></label>
+    <div class="actions"><button class="btn primary" id="adoptGo" disabled>Pick a puppy</button><button class="btn" id="adoptKeep" hidden></button></div>
   </div>
 </div>
 
@@ -722,6 +727,23 @@ function freshLook(prev, others){
   for(let i=0;i<300 && used.has(l.color) && used.size < LOOKS.color.length;i++) l = newLook(prev);
   return l;
 }
+/* Adoption: choose 1 of 4 different-looking pups. The very first choice includes two modeled on real dogs. */
+const REAL = [
+  {ears:'fold', tail:'curl', mark:'none', snout:'short', size:0.9, coat:'fluffy', color:'tan', white:'paws'},
+  {ears:'fold', tail:'straight', mark:'none', snout:'long', size:1, coat:'fluffy', color:'black', white:'muzzle'}];
+function makeLitter(first, others){
+  const shuffle = a => { for(let i=a.length-1;i>0;i--){ const j = randInt(i+1); [a[i],a[j]] = [a[j],a[i]]; } return a; };
+  const out = first ? REAL.map(l => Object.assign({}, l)) : [];
+  const taken = new Set(out.map(l => l.color)), owned = new Set(others.map(p => (p.look || LOOK0).color || 'tan'));
+  const rest = shuffle(LOOKS.color.filter(c => !taken.has(c)));
+  const colors = rest.filter(c => !owned.has(c)).concat(rest.filter(c => owned.has(c)));
+  const coats = shuffle(LOOKS.coat.filter(c => !out.some(l => l.coat === c))), sizes = shuffle(LOOKS.size.slice()), marks = shuffle(LOOKS.mark.filter(m => m !== 'dark' && m !== 'none'));
+  const pick = a => a[randInt(a.length)];
+  while(out.length < 4){ const i = out.length;
+    out.push({ears:pick(LOOKS.ears), tail:pick(LOOKS.tail), snout:pick(LOOKS.snout), size:sizes[i], coat:coats.length ? coats.pop() : pick(LOOKS.coat), color:colors.shift(), mark:i % 2 ? marks[i] : 'none'});
+  }
+  return shuffle(out);
+}
 const between = (a,b) => (a + Math.random()*(b-a)) * MIN;
 
 /* ---------- storage ---------- */
@@ -729,7 +751,14 @@ function newPet(name, look){ const now = Date.now(); return {id:newId(), statsSi
 function newId(){ try{ return crypto.randomUUID(); }catch(e){ return 'x'.repeat(8).replace(/x/g, () => Math.random().toString(36).slice(2,6)); } }
 function blank(){ return {days:{}, mode:'idle', day:null, lastTick:0, hiddenAt:0, activity:null, pet:newPet('Bort'), kennel:[], graveyard:[], goalMin:240, freeStart:0, backupId:newId(), lastBackup:0}; }
 function load(){ try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.days) return Object.assign(blank(), s); }catch(e){} return blank(); }
+const firstRun = (() => { try{ return !localStorage.getItem(KEY); }catch(e){ return false; } })();
 let store = load();
+// New players pick their first dog. Existing players who have only ever had the starter Bort get one chance to.
+if(!store.pickV1){
+  store.pickV1 = 1;
+  if(firstRun) store.firstPick = 'new';
+  else if(store.pet && store.pet.name === 'Bort' && !(store.kennel || []).length && !(store.shelter || []).length && !(store.graveyard || []).length) store.firstPick = 'keep';
+}
 // first run of the deck: count today's three as already used this cycle
 if(!store.actUsed){ const t = store.days[keyOf(new Date())]; store.actUsed = t ? t.acts.slice() : []; store.lastActs = t ? t.acts.slice() : []; }
 /* Closet points: a spendable balance. Seeded once from history so existing pups don't start at zero. */
@@ -965,6 +994,7 @@ function cleanDog(d, inPack){
   const look = Object.assign({}, LOOK0), outfit = {};
   Object.keys(LOOKS).forEach(k => { if(d.look && LOOKS[k].includes(d.look[k])) look[k] = d.look[k]; });
   Object.keys(SLOT_NAMES).forEach(k => { const id = d.outfit && d.outfit[k]; if(typeof id === 'string' && WEAR.some(w => w.id === id) && slotOf(id) === k) outfit[k] = id; });
+  if(d.look && ['paws','muzzle'].includes(d.look.white)) look.white = d.look.white;
   const pack = !inPack && Array.isArray(d.pack) ? d.pack.slice(0, 40).map(x => cleanDog(x, true)).filter(Boolean) : [];
   return {name:String(d.name || 'Pup').slice(0,16), age:Math.max(0, Math.min(999, Math.floor(d.age) || 0)), look, outfit, pack};
 }
@@ -1299,6 +1329,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { if(store.mode === 'playing') store.hiddenAt = Date.now(); save(); cloudSave(true); });
 
 function startDay(){
+  if(store.firstPick === 'new'){ offerFirstPick(); return; }
   if(store.pet.dead){ openDead(); return; }
   const d = day(); store.day = todayKey(); store.mode = 'playing';
   if(!d.startedAt){ d.startedAt = Date.now(); d.hungry = true; greet(10*MIN, Date.now()); showToast((store.kennel.length ? PUP+" is today's dog. " : 'Good morning! ')+PUP+' wants breakfast. Tap Feed.'); }
@@ -1572,22 +1603,25 @@ function layToRest(){
   } else store.graveyard.push({name:pt.name, age:pt.age, born:pt.born, died:pt.diedAt || Date.now(), cause:pt.cause || 'starved', look:pt.look || LOOK0, rare:pt.rare || [], tricks:pt.tricks || []});
   pt.buried = true; save(); closeSheet('#dead');
   if(store.kennel.length || (pt.cause !== 'ran' && store.shelter.length)){ openKennel(true); return; }
-  $('#adoptText').textContent = pt.cause === 'ran' ? pt.name+' is waiting at the shelter. Visit any time from the Kennel. A new puppy is waiting for a home. Each pup looks a little different.' : pt.name+' is resting in the graveyard. A new puppy is waiting for a home. Each pup looks a little different.';
-  $('#adoptName').value = 'Bort ' + ROMAN(store.graveyard.length + store.shelter.length + 1);
-  openSheet('#adopt');
+  openAdopt(pt.cause === 'ran' ? pt.name+' is waiting at the shelter. Visit any time from the Kennel. Which puppy comes home next?' : pt.name+' is resting in the graveyard. Which puppy comes home next?');
 }
 function adopt(){
-  const nm = ($('#adoptName').value || '').trim().slice(0,16) || 'Bort';
-  const last = store.pet;
+  const nm = ($('#adoptName').value || '').trim().slice(0,16), look = store.litter && store.litter[chosen];
+  if(!nm || !look) return;
+  if(store.firstPick){
+    // first choice: this is the same dog slot, so age, stats and closet stay put
+    if(store.firstPick === 'new') Object.assign(store.pet, {born:Date.now(), lastFed:Date.now(), lastEnriched:Date.now()});
+    store.pet.name = PUP = nm; store.pet.look = look; donePicking(); showToast('Welcome home, '+nm+'.'); return;
+  }
   if(!store.pet.buried && !canAdoptMore()){ closeSheet('#adopt'); showToast('No open spot yet. Earn more full days or buy adoption papers.'); return; }
   if(!store.pet.buried && A.game){ closeSheet('#adopt'); showToast('Finish the game first, then you can adopt.'); return; }
   if(!store.pet.buried && dayLocked()){
     // today's dog stays out: the new pup goes straight to the kennel until tomorrow
-    const np = newPet(nm, freshLook(last && last.look, allPups())); kennelIn(np); save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
+    const np = newPet(nm, look); kennelIn(np); delete store.litter; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
     showToast('Welcome home, '+nm+'. '+nm+' is napping in the kennel until tomorrow.'); return;
   }
   if(!store.pet.buried) kennelIn(store.pet);
-  store.pet = newPet(nm, freshLook(last && last.look, allPups())); PUP = nm; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
+  store.pet = newPet(nm, look); delete store.litter; PUP = nm; lastSync = ''; A.t = 0; A.playUntil = 0; A.wanderUntil = 0; save(); closeSheet('#adopt'); closeSheet('#kennel'); render();
   showToast('Welcome home, '+nm+'.');
 }
 /* ---------- kennel: more dogs, earned with full days; dogs in the kennel are fully paused ---------- */
@@ -1684,10 +1718,25 @@ function openKennel(pick){
   $('#kenList').querySelectorAll('[data-stat]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.stat; openDogCard(i < 0 ? store.pet : store.kennel[i]); }));
   openSheet('#kennel');
 }
+let chosen = -1;
+function adoptReady(){
+  const nm = $('#adoptName').value.trim(), ok = chosen >= 0 && !!nm;
+  $('#adoptGo').disabled = !ok; $('#adoptGo').textContent = ok ? 'Adopt '+nm : chosen < 0 ? 'Pick a puppy' : 'Name your puppy';
+}
 function openAdopt(text){
-  $('#adoptText').textContent = text;
-  $('#adoptName').value = 'Bort ' + ROMAN(store.graveyard.length + store.shelter.length + store.kennel.length + (store.pet.buried ? 1 : 2));
-  openSheet('#adopt');
+  // the same four stay waiting until one is adopted, so closing the app does not reshuffle them
+  if(!store.litter){ store.litter = makeLitter(!!store.firstPick, allPups()); save(); }
+  chosen = -1; $('#adoptName').value = ''; $('#adoptText').textContent = text;
+  $('#litter').innerHTML = store.litter.map((l, i) => '<button type="button" data-pup="'+i+'" aria-pressed="false" aria-label="Puppy '+(i+1)+': '+TRAIT_NAMES['color:'+l.color]+', '+TRAIT_NAMES['coat:'+l.coat]+'"><img alt="" src="'+miniPup(Object.assign({}, LOOK0, l), {}, false)+'"></button>').join('');
+  $('#litter').querySelectorAll('[data-pup]').forEach(b => b.addEventListener('click', () => {
+    chosen = +b.dataset.pup; $('#litter').querySelectorAll('[data-pup]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); adoptReady();
+  }));
+  $('#adoptKeep').hidden = !store.firstPick; $('#adoptKeep').textContent = store.firstPick === 'new' ? 'I have a backup code' : 'Keep '+PUP;
+  adoptReady(); openSheet('#adopt');
+}
+function donePicking(){ delete store.firstPick; delete store.litter; lastSync = ''; A.t = 0; dirty = true; save(); closeSheet('#adopt'); render(); }
+function offerFirstPick(){
+  if(store.firstPick && store.mode !== 'playing' && !store.pet.dead && !store.pet.buried) openAdopt(store.firstPick === 'new' ? 'Four puppies need a home. Choose one and give it a name.' : 'New: you can choose your dog. Your age, progress and closet stay the same.');
 }
 function openGraves(){
   const g = store.graveyard;
@@ -2052,6 +2101,18 @@ function bortMarks(o){
   else g.ellipse(-4,-26,12,3.6,0,0,Math.PI*2);
   g.fill();
 }
+/* White chest and paws, or a white muzzle, painted only over the coat (never the outline). */
+function bortWhite(o, kind, head){
+  const g = mctx, dot = (x,y,rx,ry) => { g.beginPath(); g.ellipse(x,y,rx,ry,0,0,Math.PI*2); g.fill(); };
+  if(kind === 'paws'){
+    if(o.pose === 'sit') dot(9,-24,4.5,9); else if(o.pose !== 'lie') dot(17,-19,5,5.5);
+    BODY.feet.forEach(([x,y]) => dot(x,y-1.5,3.2,3.6));
+  }
+  g.save(); g.translate(head.x, head.y); g.rotate(head.t); g.scale(HS, HS);
+  const long = petLook().snout === 'long';
+  if(kind === 'muzzle') dot(long ? 15 : 12, 6, long ? 9 : 7, 4); else dot(6,8,6,3);
+  g.restore();
+}
 function bortFace(o, head){
   const g = mctx, L = petLook();
   g.save(); g.translate(head.x, head.y); g.rotate(head.t); g.scale(HS, HS);
@@ -2295,6 +2356,12 @@ function bort(cx, foot, o){
   bortBase(cx, foot, o); bortMarks(o);
   d = g.getImageData(0,0,LW,LH).data;
   for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(d[i*4+3] > 100) buf[i] = COL ? markI : 1; }
+  if(LK.white && COL){
+    g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH); bortBase(cx, foot, o); bortWhite(o, LK.white, info.head);
+    d = g.getImageData(0,0,LW,LH).data; const W = ci('#FFFFFF');
+    if(LK.white === 'paws') BODY.feet.forEach(([fx,fy]) => { const q = new DOMPoint(fx, fy-1); bortBase(cx, foot, o); const t = g.getTransform().transformPoint(q), X = Math.round(t.x), Y = Math.round(t.y); for(let dx=-1;dx<=0;dx++) if(X+dx > 0 && X+dx < LW-1 && Y > 0 && Y < LH-1) buf[Y*LW+X+dx] = W; });
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const i = y*LW+x; if(d[i*4+3] > 100 && (buf[i] === coatI || (LK.white === 'paws' && d[i*4+3] > 200 && buf[i] === markI))) buf[i] = W; }
+  }
   g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,LW,LH);
   bortBase(cx, foot, o); const eye = bortFace(o, info.head);
   d = g.getImageData(0,0,LW,LH).data;
@@ -3318,6 +3385,10 @@ $('#lcd').addEventListener('pointermove', e => { if(A.game && A.game.kind === 'c
 $('#vet').addEventListener('click', vet);
 $('#rest').addEventListener('click', layToRest);
 $('#adoptGo').addEventListener('click', adopt);
+$('#adoptName').addEventListener('input', adoptReady);
+$('#adoptKeep').addEventListener('click', () => {
+  if(store.firstPick === 'new'){ closeSheet('#adopt'); renderSettings(); openSheet('#settings'); $('#restoreInput').scrollIntoView({block:'center'}); } else donePicking();
+});
 $('#openGraves').addEventListener('click', openGraves);
 $('#openKennel').addEventListener('click', () => openKennel(false));
 $('#kenClose').addEventListener('click', () => closeSheet('#kennel'));
@@ -3626,6 +3697,7 @@ $('#trophySheet').addEventListener('click', e => { if(e.target === e.currentTarg
 function openSheet(sel){ $(sel).hidden = false; }
 function closeSheet(sel){ $(sel).hidden = true; }
 function openSummary(){
+  $('#sumTitle').textContent = 'Today with '+PUP;
   const d = day(), focusMin = d.focusMs/MIN, ratio = d.focusMs/Math.max(1, d.focusMs + d.awayMs);
   const doneN = d.acts.filter(a => d.done[a]).length;
   const hungryPenalty = Math.floor(d.unfedMs/(5*MIN)), poopPenalty = d.poops*5;
@@ -3694,6 +3766,7 @@ buildCards(); render(); save();
 if(store.onBoard && window.SITSTAY_CONFIG) standings().catch(() => {});
 checkDeath(Date.now());
 if(store.pet.dead) openDead();
+else offerFirstPick();
 setTimeout(checkNewDog, 2500);
 requestAnimationFrame(frame);
 })();
